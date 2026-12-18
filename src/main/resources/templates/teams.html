@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Teams - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('teams', ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}">
+  <div class="between">
+    <div>
+      <h1>All 10 IPL Franchises</h1>
+      <p class="sub" id="teamsSubtitle">Compare remaining purses, squad depth, and overseas slots.</p>
+    </div>
+    <a class="btn line" th:if="${roomCode != null}" th:href="${'/room/' + roomCode}">Back to Hall</a>
+  </div>
+
+  <div class="tile-grid" id="teamsGrid" style="margin-top:18px"></div>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('teams', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const roomCode = document.querySelector('main').dataset.room || Core.getLastRoom();
+
+  (async () => {
+    const seed = await Core.loadSeed();
+    let teamsData = null;
+
+    if (roomCode) {
+      try {
+        const res = await fetch(`/api/rooms/${roomCode}/state`);
+        if (res.ok) {
+          teamsData = (await res.json()).teams;
+          document.getElementById('teamsSubtitle').textContent = `Live Room ${roomCode} franchise standings`;
+        }
+      } catch {}
+    }
+
+    if (!teamsData) {
+      teamsData = seed.teams.map(t => ({
+        code: t.code,
+        name: t.name,
+        city: t.city,
+        c1: t.c1,
+        c2: t.c2,
+        purse: t.purse,
+        squadCount: t.squad.length,
+        overseasCount: t.squad.filter(([id]) => seed.playerMap[id]?.c !== 'IN').length
+      }));
+    }
+
+    document.getElementById('teamsGrid').innerHTML = teamsData.map(t => `
+      <a class="panel" href="${roomCode ? '/squad/' + roomCode + '?team=' + t.code : '/team/' + t.code}"
+         style="text-decoration:none;color:inherit;border-top:4px solid ${t.c1}">
+        <div class="between">
+          ${Core.paddleSvg(t.code, t.c1, t.c2, 36)}
+          <b class="num" style="font-size:20px;color:var(--go)">${Core.formatMoney(t.purse)}</b>
+        </div>
+        <h3 style="margin-top:10px">${t.name}</h3>
+        <div class="note">${t.city} • Squad ${t.squadCount}/25 • Overseas ${t.overseasCount}/8</div>
+      </a>
+    `).join('');
+  })();
+</script>
+</body>
+</html>
+

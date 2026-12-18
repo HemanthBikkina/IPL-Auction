@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Squad - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar(${activeNav}, ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}" th:data-focus="${focusTeam != null ? focusTeam : (teamTemplate != null ? teamTemplate.code : '')}">
+  <div class="between">
+    <div>
+      <h1 id="sqTitle">Squad</h1>
+      <p class="sub" id="sqSub"></p>
+    </div>
+    <div class="row">
+      <select id="sqTeamSelect" aria-label="Switch team"></select>
+      <a class="btn line" th:if="${roomCode != null}" th:href="${'/room/' + roomCode}">Back to Hall</a>
+    </div>
+  </div>
+
+  <div class="tile-grid" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))" id="sqStats"></div>
+
+  <div class="table-wrap" style="margin-top:18px">
+    <table>
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th>Role</th>
+          <th>Country</th>
+          <th>Rating</th>
+          <th>Price</th>
+          <th>Origin</th>
+        </tr>
+      </thead>
+      <tbody id="sqBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs(${activeNav}, ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const main = document.querySelector('main');
+  const roomCode = main.dataset.room || Core.getLastRoom();
+  const focus = main.dataset.focus;
+
+  (async () => {
+    const seed = await Core.loadSeed();
+    let teamsData = null;
+
+    if (roomCode) {
+      try {
+        const res = await fetch(`/api/rooms/${roomCode}/state`);
+        if (res.ok) teamsData = (await res.json()).teams;
+      } catch {}
+    }
+
+    if (!teamsData) {
+      teamsData = seed.teams.map(t => ({
+        code: t.code,
+        name: t.name,
+        city: t.city,
+        c1: t.c1,
+        c2: t.c2,
+        purse: t.purse,
+        squad: t.squad.map(([playerId, priceLakhs]) => ({ playerId, priceLakhs, retained: true, boughtInAuction: false }))
+      }));
+    }
+
+    const sess = roomCode ? Core.getSession(roomCode) : null;
+    let activeCode = focus || sess?.teamCode || teamsData[0].code;
+
+    const sel = document.getElementById('sqTeamSelect');
+    sel.innerHTML = teamsData.map(t => `<option value="${t.code}" ${t.code === activeCode ? 'selected' : ''}>${t.code} - ${t.name}</option>`).join('');
+    sel.onchange = () => { activeCode = sel.value; render(); };
+
+    function render() {
+      const t = teamsData.find(x => x.code === activeCode) || teamsData[0];
+      document.getElementById('sqTitle').textContent = `${t.name} (${t.code})`;
+      document.getElementById('sqSub').textContent = `${t.city} • ${roomCode ? 'Live Room ' + roomCode : '2027 Starting Squad'}`;
+
+      let bat = 0, wk = 0, ar = 0, bowl = 0, os = 0;
+      t.squad.forEach(se => {
+        const p = seed.playerMap[se.playerId];
+        if (!p) return;
+        if (p.c !== 'IN') os++;
+        if (p.r === 'BAT') bat++;
+        else if (p.r === 'WK') wk++;
+        else if (p.r === 'AR') ar++;
+        else bowl++;
+      });
+
+      document.getElementById('sqStats').innerHTML = `
+        <div class="panel"><div class="note">Purse Left</div><div class="price-big">${Core.formatMoney(t.purse)}</div></div>
+        <div class="panel"><div class="note">Squad Size</div><div class="price-big">${t.squad.length}/25</div></div>
+        <div class="panel"><div class="note">Overseas</div><div class="price-big">${os}/8</div></div>
+        <div class="panel"><div class="note">Balance</div><div style="font-weight:800;margin-top:6px">BAT ${bat} · WK ${wk} · AR ${ar} · BOWL ${bowl}</div></div>
+      `;
+
+      const sorted = [...t.squad].sort((a, b) => b.priceLakhs - a.priceLakhs);
+      document.getElementById('sqBody').innerHTML = sorted.map(se => {
+        const p = seed.playerMap[se.playerId];
+        return `<tr>
+          <td><b>${p?.n || se.playerId}</b></td>
+          <td><span class="badge role">${p?.r || ''}</span></td>
+          <td>${p?.c !== 'IN' ? '<span class="badge os">' + p?.c + '</span>' : 'IN'}</td>
+          <td class="num">${p?.q || '--'}</td>
+          <td class="num"><b>${Core.formatMoney(se.priceLakhs)}</b></td>
+          <td>${se.boughtInAuction ? '<span class="badge">Bought</span>' : 'Retained'}</td>
+        </tr>`;
+      }).join('');
+    }
+    render();
+  })();
+</script>
+</body>
+</html>
+

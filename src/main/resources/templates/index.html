@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('GreatBidder: IPL 2027 Mock Auction')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('home', null)}"></header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Raise the paddle for your team</h1>
+      <p class="lead">Take an IPL team into the 2027 auction, build its squad against nine smart AI franchises or your friends, then play the full season.</p>
+
+      <div id="resumeBanner" style="display:none;margin-top:16px" class="panel"></div>
+
+      <div class="rack" id="teamRack" role="radiogroup" aria-label="Choose your team">
+        <button th:each="t : ${teams}" class="paddle-btn" type="button"
+                th:data-code="${t.code}" th:aria-checked="${t.code == selectedTeam}"
+                th:aria-label="${t.name}">
+          <span class="paddle-slot" th:data-c1="${t.c1}" th:data-c2="${t.c2}" th:data-code="${t.code}"></span>
+          <b th:text="${t.code}">CSK</b>
+        </button>
+      </div>
+
+      <div class="desk" id="teamDesk">
+        <div>
+          <h2 id="deskTitle">Chennai Super Kings</h2>
+          <p id="deskHint" style="opacity:0.9;margin-top:4px">Real 2027 purse and retained core.</p>
+          <dl class="figs">
+            <div><dt>Purse</dt><dd id="deskPurse">₹34.05 cr</dd></div>
+            <div><dt id="deskKeptLabel">Kept</dt><dd id="deskKept">18</dd></div>
+            <div><dt id="deskOpenLabel">Places open</dt><dd id="deskOpen">7</dd></div>
+            <div><dt id="deskOsLabel">Overseas open</dt><dd id="deskOs">4</dd></div>
+          </dl>
+        </div>
+        <div>
+          <div class="seg" role="radiogroup" aria-label="Choose auction mode">
+            <button type="button" data-mode="mini" aria-checked="true">
+              <b>Mini Auction</b>
+              <small>IPL 2027 real purses</small>
+            </button>
+            <button type="button" data-mode="mega" aria-checked="false">
+              <b>Mega Auction</b>
+              <small>Keep 5, rebuild from ₹150 cr</small>
+            </button>
+          </div>
+          <div style="display:grid;gap:10px">
+            <div class="row" style="justify-content:space-between">
+              <label style="font-size:13px;font-weight:700">AI Difficulty:
+                <select id="soloDifficulty" style="margin-left:6px;min-height:34px;padding:4px 10px;background:rgba(0,0,0,0.35);color:#fff">
+                  <option value="EASY">Easy</option>
+                  <option value="NORMAL" selected>Normal</option>
+                  <option value="TOUGH">Tough</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn big" id="btnPlayMain" type="button">Enter the 3D hall</button>
+            <div class="row">
+              <button class="btn line" id="btnPlayFlat" type="button" style="flex:1">Flat view</button>
+              <button class="btn line" id="btnTradeFirst" type="button" style="flex:1">Trade first</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap pad">
+    <div class="tile-grid">
+      <button class="tile live" id="btnPlayOnline" type="button">
+        <div>
+          <h2>Play online</h2>
+          <p class="sub" style="margin-top:4px">Join whoever is waiting. Mini Auction starts in 30s.</p>
+        </div>
+        <span style="font-size:32px">⚡</span>
+      </button>
+      <a class="tile" href="/friends">
+        <div>
+          <h2>Play with friends</h2>
+          <p class="sub" style="margin-top:4px">Open a room, share its 5-letter code, and bid live together.</p>
+        </div>
+        <span style="font-size:32px">🏆</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="wrap pad">
+    <div class="between">
+      <div>
+        <h2>All ten tables</h2>
+        <p class="sub">Purse left after retentions and places each franchise still needs to fill.</p>
+      </div>
+      <button class="btn line sm" id="btnSortTables" type="button">Sort: A to Z</button>
+    </div>
+    <div class="race" id="purseRace"></div>
+  </section>
+
+  <section class="wrap pad">
+    <div class="between">
+      <h2 id="retainedHeading">Players CSK have kept</h2>
+      <a id="fullSquadLink" href="/team/CSK">Full squad &rarr;</a>
+    </div>
+    <div class="chips" id="retainedChips"></div>
+  </section>
+
+  <section class="wrap pad" id="globalStatsSection" style="display:none">
+    <h2>What players bought</h2>
+    <p class="sub" id="statsSub"></p>
+    <div class="chips" id="statsList"></div>
+  </section>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('home', null)}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  let seed = null;
+  let selectedTeam = localStorage.getItem('gb:team') || 'CSK';
+  let mode = localStorage.getItem('gb:mode') || 'mini';
+  let sortMode = 'az';
+
+  const SORTS = {
+    az: { label: 'A to Z', fn: (a, b) => a.name.localeCompare(b.name) },
+    purse: { label: 'Biggest purse', fn: (a, b) => b.purse - a.purse },
+    slots: { label: 'Most open slots', fn: (a, b) => a.squad.length - b.squad.length }
+  };
+
+  function renderPaddles() {
+    document.querySelectorAll('.paddle-slot').forEach(el => {
+      el.innerHTML = Core.paddleSvg(el.dataset.code, el.dataset.c1, el.dataset.c2, 36);
+    });
+  }
+
+  function renderDesk() {
+    const t = seed.teamMap[selectedTeam] || seed.teams[0];
+    selectedTeam = t.code;
+    localStorage.setItem('gb:team', selectedTeam);
+
+    document.querySelectorAll('#teamRack .paddle-btn').forEach(btn => {
+      btn.setAttribute('aria-checked', String(btn.dataset.code === selectedTeam));
+    });
+    document.querySelectorAll('.seg button').forEach(btn => {
+      btn.setAttribute('aria-checked', String(btn.dataset.mode === mode));
+    });
+
+    const desk = document.getElementById('teamDesk');
+    desk.style.background = `linear-gradient(145deg, ${t.c1}dd, ${t.c2})`;
+
+    let osUsed = 0;
+    for (const [pid] of t.squad) {
+      const p = seed.playerMap[pid];
+      if (p && p.c !== 'IN') osUsed++;
+    }
+    const open = 25 - t.squad.length;
+    const osOpen = 8 - osUsed;
+    const mega = mode === 'mega';
+
+    document.getElementById('deskTitle').textContent = t.name;
+    document.getElementById('deskHint').textContent = mega
+      ? 'Keep up to 5 players, earn up to 3 RTM cards, then rebuild.'
+      : `${t.city} • ${open} squad places open, ${osOpen} overseas slots open.`;
+    document.getElementById('deskPurse').textContent = mega ? '₹150 cr' : Core.formatMoney(t.purse);
+    document.getElementById('deskKeptLabel').textContent = mega ? 'Squad now' : 'Kept';
+    document.getElementById('deskKept').textContent = t.squad.length;
+    document.getElementById('deskOpenLabel').textContent = mega ? 'Can keep' : 'Places open';
+    document.getElementById('deskOpen').textContent = mega ? 5 : open;
+    document.getElementById('deskOsLabel').textContent = mega ? 'Overseas limit' : 'Overseas open';
+    document.getElementById('deskOs').textContent = mega ? 8 : osOpen;
+
+    document.getElementById('btnPlayMain').textContent = mega ? 'Choose who to keep' : 'Enter the 3D hall';
+    document.getElementById('btnPlayFlat').textContent = mega ? 'Mega in flat view' : 'Flat view';
+    document.getElementById('btnTradeFirst').style.display = mega ? 'none' : '';
+
+    // Retained chips
+    document.getElementById('retainedHeading').textContent = `Players ${t.code} ${mega ? 'can choose from' : 'have kept'}`;
+    document.getElementById('fullSquadLink').href = `/team/${t.code}`;
+    document.getElementById('retainedChips').innerHTML = t.squad.map(([pid, fee]) => {
+      const p = seed.playerMap[pid];
+      if (!p) return '';
+      return `<span class="chip">${p.n} ${p.c !== 'IN' ? '<span class="badge os">OS</span>' : ''} <span class="sub">${Core.formatMoney(fee)}</span></span>`;
+    }).join('');
+  }
+
+  function renderPurseRace() {
+    const list = [...seed.teams].sort(SORTS[sortMode].fn);
+    document.getElementById('btnSortTables').textContent = `Sort: ${SORTS[sortMode].label}`;
+    document.getElementById('purseRace').innerHTML = list.map(t => {
+      const osUsed = t.squad.filter(([pid]) => seed.playerMap[pid]?.c !== 'IN').length;
+      const open = 25 - t.squad.length;
+      const pct = Math.min(100, Math.round((t.purse / 5100) * 100));
+      return `<button type="button" class="race-row ${t.code === selectedTeam ? 'on' : ''}" data-pick="${t.code}">
+        ${Core.paddleSvg(t.code, t.c1, t.c2, 34)}
+        <div><b>${t.name}</b><div class="note">${open} places, ${8 - osUsed} OS open</div></div>
+        <span class="bar"><i style="width:${pct}%;background:${t.c1}"></i></span>
+        <b class="num">${Core.formatMoney(t.purse)}</b>
+      </button>`;
+    }).join('');
+
+    document.querySelectorAll('#purseRace [data-pick]').forEach(btn => {
+      btn.onclick = () => {
+        selectedTeam = btn.dataset.pick;
+        renderDesk();
+        renderPurseRace();
+      };
+    });
+  }
+
+  async function startSolo(hall3d, tradeFirst) {
+    const s = Core.getSettings();
+    s.hall3d = hall3d;
+    Core.saveSettings(s);
+    const difficulty = document.getElementById('soloDifficulty').value;
+    const res = await fetch('/api/rooms/solo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ team: selectedTeam, mode, difficulty, tradeFirst })
+    });
+    const data = await res.json();
+    Core.saveSession(data.code, { participantId: data.participantId, teamCode: data.teamCode, host: true });
+    if (data.phase === 'RETAIN') location.href = `/retain/${data.code}`;
+    else if (data.phase === 'TRADE') location.href = `/deals/${data.code}`;
+    else location.href = `/room/${data.code}`;
+  }
+
+  async function startOnline() {
+    const name = prompt('Enter your display name for Online Matchmaking:', localStorage.getItem('gb:name') || 'Player');
+    if (name === null) return;
+    localStorage.setItem('gb:name', name.trim() || 'Player');
+    const res = await fetch('/api/rooms/online', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim() || 'Player', team: selectedTeam, mode })
+    });
+    const data = await res.json();
+    Core.saveSession(data.code, { participantId: data.participantId, teamCode: data.teamCode, host: false });
+    location.href = `/friends?code=${data.code}`;
+  }
+
+  async function checkResumeAndStats() {
+    const last = Core.getLastRoom();
+    if (last) {
+      try {
+        const res = await fetch(`/api/rooms/${last}/state`);
+        if (res.ok) {
+          const r = await res.json();
+          const sess = Core.getSession(last);
+          const myTeam = sess?.teamCode || selectedTeam;
+          const ban = document.getElementById('resumeBanner');
+          ban.style.display = 'flex';
+          ban.className = 'panel between';
+          const dest = r.phase === 'RETAIN' ? `/retain/${last}` : r.phase === 'TRADE' ? `/deals/${last}` : r.phase === 'LEAGUE' ? `/season/${last}` : `/room/${last}`;
+          ban.innerHTML = `<span><b>Active Room ${last}</b> (${myTeam}) — ${r.phase === 'PLAY' ? `Lot ${Math.max(1, r.currentLotIndex + 1)} of ${r.totalLots}` : r.phase}</span>
+            <a class="btn sm" href="${dest}">Resume</a>`;
+        }
+      } catch {}
+    }
+
+    try {
+      const st = await (await fetch('/api/stats')).json();
+      if (st.games > 0) {
+        document.getElementById('globalStatsSection').style.display = '';
+        document.getElementById('statsSub').textContent = `${st.games} auction(s) completed on this server. Most picked team: ${st.mostPickedTeam}.`;
+        document.getElementById('statsList').innerHTML = st.top.map(x =>
+          `<span class="chip"><b>${x.name}</b> <span class="sub">bought ${x.count}x · avg ${Core.formatMoney(x.avgPrice)}</span></span>`
+        ).join('');
+      }
+    } catch {}
+  }
+
+  (async () => {
+    seed = await Core.loadSeed();
+    renderPaddles();
+    renderDesk();
+    renderPurseRace();
+    checkResumeAndStats();
+
+    document.querySelectorAll('#teamRack .paddle-btn').forEach(btn => {
+      btn.onclick = () => {
+        selectedTeam = btn.dataset.code;
+        renderDesk();
+        renderPurseRace();
+      };
+    });
+    document.querySelectorAll('.seg button').forEach(btn => {
+      btn.onclick = () => {
+        mode = btn.dataset.mode;
+        localStorage.setItem('gb:mode', mode);
+        renderDesk();
+      };
+    });
+    document.getElementById('btnSortTables').onclick = () => {
+      const keys = Object.keys(SORTS);
+      sortMode = keys[(keys.indexOf(sortMode) + 1) % keys.length];
+      renderPurseRace();
+    };
+    document.getElementById('btnPlayMain').onclick = () => startSolo(true, false);
+    document.getElementById('btnPlayFlat').onclick = () => startSolo(false, false);
+    document.getElementById('btnTradeFirst').onclick = () => startSolo(true, true);
+    document.getElementById('btnPlayOnline').onclick = startOnline;
+  })();
+</script>
+</body>
+</html>
+

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Retain Players - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('room', ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}">
+  <div class="between">
+    <div>
+      <span class="badge">MEGA AUCTION RETENTION</span>
+      <h1 style="margin-top:6px" id="retainTitle">Select up to 5 players to retain</h1>
+      <p class="sub">Capped slots cost ₹18, 14, 11, 9, and 7 cr in order. Uncapped players cost ₹4 cr. You get 1 RTM card per unfilled slot out of 6 (max 3).</p>
+    </div>
+    <button class="btn big" id="btnLockRetain" type="button">Lock Retentions</button>
+  </div>
+
+  <div class="tile-grid" style="margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    <div class="panel">
+      <div class="note">Purse Left</div>
+      <div class="price-big" id="retPurse">₹150 cr</div>
+    </div>
+    <div class="panel">
+      <div class="note">Retained</div>
+      <div class="price-big" id="retCount">0 / 5</div>
+    </div>
+    <div class="panel">
+      <div class="note">RTM Cards Earned</div>
+      <div class="price-big" id="retRtm">3</div>
+    </div>
+  </div>
+
+  <div id="retGrid" class="purses-grid" style="margin-top:18px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))"></div>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('room', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const code = document.querySelector('main').dataset.room;
+  const CAPPED_SLOTS = [1800, 1400, 1100, 900, 700];
+  let seed = null;
+  let session = Core.getSession(code);
+  let state = null;
+  let selectedIds = [];
+
+  function calcSummary() {
+    let cappedIdx = 0;
+    let spent = 0;
+    const costs = {};
+    for (const pid of selectedIds) {
+      const p = seed.playerMap[pid];
+      if (!p) continue;
+      let cost = p.cap ? CAPPED_SLOTS[Math.min(cappedIdx++, 4)] : 400;
+      if (p.cap && p.q >= 88 && cost < 1100) cost = 1400;
+      costs[pid] = cost;
+      spent += cost;
+    }
+    const purse = 15000 - spent;
+    const rtm = Math.min(3, Math.max(0, 6 - selectedIds.length));
+    document.getElementById('retPurse').textContent = Core.formatMoney(purse);
+    document.getElementById('retCount').textContent = `${selectedIds.length} / 5`;
+    document.getElementById('retRtm').textContent = rtm;
+    return costs;
+  }
+
+  function renderPlayers() {
+    const myTeamCode = session?.teamCode || 'CSK';
+    const tpl = seed.teamMap[myTeamCode];
+    document.getElementById('retainTitle').textContent = `${tpl.name}: Retain up to 5 players`;
+    const costs = calcSummary();
+
+    document.getElementById('retGrid').innerHTML = tpl.squad.map(([pid]) => {
+      const p = seed.playerMap[pid];
+      if (!p) return '';
+      const idx = selectedIds.indexOf(pid);
+      const picked = idx >= 0;
+      return `<button type="button" class="purse-card ${picked ? 'lead' : ''}" data-pid="${pid}" style="text-align:left">
+        <div class="between">
+          <span class="badge role">${p.r}</span>
+          <span class="badge">${p.cap ? 'Capped' : 'Uncapped'}</span>
+        </div>
+        <div style="font-weight:800;font-size:16px;margin-top:8px">${p.n} ${p.c !== 'IN' ? '<span class="badge os">' + p.c + '</span>' : ''}</div>
+        <div class="between" style="margin-top:8px">
+          <span class="note">Rating ${p.q}</span>
+          <b class="num" style="color:${picked ? 'var(--go)' : 'var(--soft)'}">${picked ? 'Slot #' + (idx + 1) + ' · ' + Core.formatMoney(costs[pid]) : 'Tap to keep'}</b>
+        </div>
+      </button>`;
+    }).join('');
+
+    document.querySelectorAll('#retGrid [data-pid]').forEach(btn => {
+      btn.onclick = () => {
+        const pid = btn.dataset.pid;
+        const i = selectedIds.indexOf(pid);
+        if (i >= 0) {
+          selectedIds.splice(i, 1);
+        } else {
+          if (selectedIds.length >= 5) return Core.toast('Maximum 5 retentions allowed.');
+          selectedIds.push(pid);
+        }
+        renderPlayers();
+      };
+    });
+  }
+
+  document.getElementById('btnLockRetain').onclick = async () => {
+    const myTeamCode = session?.teamCode || 'CSK';
+    const res = await fetch(`/api/rooms/${code}/retain`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode, playerIds: selectedIds })
+    });
+    const data = await res.json();
+    if (!res.ok) return Core.toast(data.error || 'Failed to lock retentions');
+    if (data.phase === 'TRADE') location.href = `/deals/${code}`;
+    else if (data.phase === 'PLAY') location.href = `/room/${code}`;
+    else Core.toast('Retentions locked! Waiting for friends...');
+  };
+
+  (async () => {
+    seed = await Core.loadSeed();
+    state = await (await fetch(`/api/rooms/${code}/state`)).json();
+    if (state.phase === 'TRADE') { location.href = `/deals/${code}`; return; }
+    if (state.phase === 'PLAY') { location.href = `/room/${code}`; return; }
+    renderPlayers();
+
+    const es = new EventSource(`/api/rooms/${code}/stream`);
+    es.addEventListener('state', ev => {
+      const s = JSON.parse(ev.data);
+      if (s.phase === 'TRADE') location.href = `/deals/${code}`;
+      else if (s.phase === 'PLAY') location.href = `/room/${code}`;
+    });
+  })();
+</script>
+</body>
+</html>
+

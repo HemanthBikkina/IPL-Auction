@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Multiplayer Rooms - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('friends', ${roomCode})}"></header>
+
+<main class="wrap pad">
+  <h1>Play with friends</h1>
+  <p class="sub" style="margin-top:6px">Open a live auction room, share its 5-letter invite link (e.g. <code>/#join/PNBSE</code>), and bid head-to-head. AI bots run any unclaimed teams.</p>
+
+  <div id="lobbyEntry" class="tile-grid" style="margin-top:20px">
+    <section class="panel">
+      <h2>Create a new room</h2>
+      <div style="display:grid;gap:12px;margin-top:14px">
+        <label>Your Name<br><input id="hostName" type="text" placeholder="e.g. Hemanth" style="width:100%;margin-top:4px"></label>
+        <div class="row">
+          <label style="flex:1">Your Team<br>
+            <select id="hostTeam" style="width:100%;margin-top:4px">
+              <option th:each="t : ${teams}" th:value="${t.code}" th:text="${t.code + ' - ' + t.name}">CSK</option>
+            </select>
+          </label>
+          <label style="flex:1">Auction Mode<br>
+            <select id="hostMode" style="width:100%;margin-top:4px">
+              <option value="mini">Mini Auction (2027 Purses)</option>
+              <option value="mega">Mega Auction (₹150 cr + Retain 5)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label style="flex:1">Bid Timer<br>
+            <select id="hostTimer" style="width:100%;margin-top:4px">
+              <option value="3">3 seconds (Fast)</option>
+              <option value="5" selected>5 seconds (Standard)</option>
+              <option value="8">8 seconds (Relaxed)</option>
+              <option value="12">12 seconds (Deep think)</option>
+            </select>
+          </label>
+          <label style="flex:1">AI Bot Difficulty<br>
+            <select id="hostDiff" style="width:100%;margin-top:4px">
+              <option value="EASY">Easy</option>
+              <option value="NORMAL" selected>Normal</option>
+              <option value="TOUGH">Tough</option>
+            </select>
+          </label>
+        </div>
+        <label class="switch-row" style="border:0;padding:4px 0">
+          <span><b>Enable Pre-Auction Trade Window</b><small>Allow player swaps before bidding begins</small></span>
+          <input type="checkbox" id="hostTrade" checked>
+        </label>
+        <label class="switch-row" style="border:0;padding:4px 0">
+          <span><b>AI Computer Teams Bid Automatically</b><small>Turn off for Humans-Only bidding with friends</small></span>
+          <input type="checkbox" id="hostAiBots" checked>
+        </label>
+        <button class="btn big" id="btnCreateRoom" type="button">Create Room</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Join with a room code</h2>
+      <div style="display:grid;gap:12px;margin-top:14px">
+        <label>Your Name<br><input id="joinName" type="text" placeholder="e.g. Virat" style="width:100%;margin-top:4px"></label>
+        <div class="row">
+          <label style="flex:1">5-Letter Code<br>
+            <input id="joinCodeInput" type="text" maxlength="6" th:value="${joinCode != null ? joinCode : (roomCode != null ? roomCode : '')}"
+                   placeholder="PNBSE" style="width:100%;margin-top:4px;text-transform:uppercase;font-weight:800;letter-spacing:0.15em">
+          </label>
+          <label style="flex:1">Preferred Team<br>
+            <select id="joinTeam" style="width:100%;margin-top:4px">
+              <option th:each="t : ${teams}" th:value="${t.code}" th:text="${t.code + ' - ' + t.name}">RCB</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn big line" id="btnJoinRoom" type="button">Join Room</button>
+        <div class="panel" style="background:var(--deep);padding:14px;box-shadow:var(--in)">
+          <div class="note"><b>Try Showcase Room:</b> Code <code>PNBSE</code> is pre-seeded and ready!</div>
+          <button class="btn sm" id="btnQuickPnbse" type="button" style="margin-top:8px">Load Room PNBSE</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section id="liveLobby" class="panel" style="display:none;margin-top:20px">
+    <div class="between">
+      <div>
+        <span class="badge" id="lobbyModeBadge">MINI AUCTION</span>
+        <h2 style="margin-top:6px">Room <span id="lobbyCode" style="color:var(--go);letter-spacing:0.08em"></span></h2>
+        <p class="sub" id="lobbyStatusText">Waiting for players to pick their tables.</p>
+      </div>
+      <div class="row">
+        <button class="btn line sm" id="btnCopyLink" type="button">Copy Invite Link (#join/...)</button>
+        <button class="btn" id="btnStartLobby" type="button" style="display:none">Start Auction</button>
+      </div>
+    </div>
+
+    <h3 style="margin-top:20px">All 10 Franchise Seats (Click an open seat to switch)</h3>
+    <div class="purses-grid" id="lobbySeats"></div>
+  </section>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('friends', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const initialCode = new URLSearchParams(location.search).get('code') || document.getElementById('joinCodeInput').value.trim().toUpperCase();
+  let activeCode = '';
+  let mySession = null;
+  let es = null;
+  let seed = null;
+
+  document.getElementById('hostName').value = localStorage.getItem('gb:name') || 'Host';
+  document.getElementById('joinName').value = localStorage.getItem('gb:name') || 'Challenger';
+
+  function connectLobby(code, initialState) {
+    activeCode = code.toUpperCase();
+    mySession = Core.getSession(activeCode);
+    document.getElementById('lobbyEntry').style.display = 'none';
+    document.getElementById('liveLobby').style.display = 'block';
+    document.getElementById('lobbyCode').textContent = activeCode;
+    if (initialState) renderLobbyState(initialState);
+
+    if (es) es.close();
+    es = new EventSource(`/api/rooms/${activeCode}/stream`);
+    es.addEventListener('state', ev => {
+      const state = JSON.parse(ev.data);
+      renderLobbyState(state);
+    });
+  }
+
+  function renderLobbyState(state) {
+    if (state.phase === 'RETAIN') { location.href = `/retain/${state.code}`; return; }
+    if (state.phase === 'TRADE') { location.href = `/deals/${state.code}`; return; }
+    if (state.phase === 'PLAY' || state.phase === 'ACCELERATED_PICK' || state.phase === 'DONE') {
+      location.href = `/room/${state.code}`; return;
+    }
+    if (state.phase === 'LEAGUE') { location.href = `/season/${state.code}`; return; }
+
+    document.getElementById('lobbyModeBadge').textContent = `${state.mode} AUCTION • ${state.difficulty}`;
+    if (state.onlineMatchmaking && state.phaseEndsAtMs) {
+      const sec = Math.max(0, Math.ceil((state.phaseEndsAtMs - state.serverNowMs) / 1000));
+      document.getElementById('lobbyStatusText').textContent = `Online matchmaking starts automatically in ${sec}s...`;
+    } else {
+      document.getElementById('lobbyStatusText').textContent = `${state.participants.filter(p => p.id !== 'bot-host').length} human player(s) seated. AI bots run the rest.`;
+    }
+
+    const me = state.participants.find(p => p.id === mySession?.participantId);
+    const startBtn = document.getElementById('btnStartLobby');
+    startBtn.style.display = (me?.host || state.onlineMatchmaking) ? 'inline-flex' : 'none';
+
+    const pById = Object.fromEntries(state.participants.map(p => [p.id, p]));
+    document.getElementById('lobbySeats').innerHTML = state.teams.map(t => {
+      const occ = t.humanParticipantId ? pById[t.humanParticipantId] : null;
+      const isRealHuman = occ && occ.id !== 'bot-host';
+      const isMe = mySession && t.code === mySession.teamCode;
+      return `<button type="button" class="purse-card ${isMe ? 'lead' : ''}" data-seat="${t.code}" style="text-align:left;border-left:4px solid ${t.c1}">
+        <div class="between">
+          ${Core.paddleSvg(t.code, t.c1, t.c2, 30)}
+          <span class="badge">${isRealHuman ? occ.name : 'AI Bot'}</span>
+        </div>
+        <div style="font-weight:800;margin-top:6px">${t.name}</div>
+        <div class="note">Purse: ${Core.formatMoney(t.purse)} · Squad: ${t.squadCount}</div>
+      </button>`;
+    }).join('');
+
+    document.querySelectorAll('[data-seat]').forEach(btn => {
+      btn.onclick = () => claimSeat(btn.dataset.seat);
+    });
+  }
+
+  async function claimSeat(teamCode) {
+    const name = localStorage.getItem('gb:name') || document.getElementById('joinName').value || 'Player';
+    const res = await fetch(`/api/rooms/${activeCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participantId: mySession?.participantId, name, team: teamCode })
+    });
+    const data = await res.json();
+    if (!res.ok) return Core.toast(data.error || 'Seat unavailable');
+    Core.saveSession(activeCode, { participantId: data.participantId, teamCode: data.teamCode, host: data.host });
+    mySession = Core.getSession(activeCode);
+    Core.toast(`Seated at ${data.teamCode}`);
+  }
+
+  document.getElementById('btnCreateRoom').onclick = async () => {
+    const name = document.getElementById('hostName').value.trim() || 'Host';
+    localStorage.setItem('gb:name', name);
+    const res = await fetch('/api/rooms/friends', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        team: document.getElementById('hostTeam').value,
+        mode: document.getElementById('hostMode').value,
+        bidTimerSec: Number(document.getElementById('hostTimer').value),
+        difficulty: document.getElementById('hostDiff').value,
+        tradeEnabled: document.getElementById('hostTrade').checked,
+        aiBotsEnabled: document.getElementById('hostAiBots').checked
+      })
+    });
+    const data = await res.json();
+    Core.saveSession(data.code, { participantId: data.participantId, teamCode: data.teamCode, host: true });
+    history.replaceState(null, '', `/friends?code=${data.code}`);
+    connectLobby(data.code, data.state);
+  };
+
+  async function joinByCode(code) {
+    const upper = code.trim().toUpperCase();
+    if (!upper) return Core.toast('Enter a 5-letter room code');
+    const name = document.getElementById('joinName').value.trim() || 'Player';
+    localStorage.setItem('gb:name', name);
+    const existing = Core.getSession(upper);
+    const res = await fetch(`/api/rooms/${upper}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        participantId: existing?.participantId || null,
+        name,
+        team: document.getElementById('joinTeam').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return Core.toast(data.error || 'Could not join room');
+    Core.saveSession(upper, { participantId: data.participantId, teamCode: data.teamCode, host: data.host });
+    history.replaceState(null, '', `/friends?code=${upper}`);
+    connectLobby(upper, data.state);
+  }
+
+  document.getElementById('btnJoinRoom').onclick = () => joinByCode(document.getElementById('joinCodeInput').value);
+  document.getElementById('btnQuickPnbse').onclick = () => joinByCode('PNBSE');
+
+  document.getElementById('btnCopyLink').onclick = () => {
+    const url = `${location.origin}/#join/${activeCode}`;
+    navigator.clipboard?.writeText(url);
+    Core.toast(`Copied ${url}`);
+  };
+
+  document.getElementById('btnStartLobby').onclick = async () => {
+    await fetch(`/api/rooms/${activeCode}/start`, { method: 'POST' });
+  };
+
+  (async () => {
+    seed = await Core.loadSeed();
+    if (initialCode) {
+      const existing = Core.getSession(initialCode);
+      if (existing) {
+        connectLobby(initialCode);
+      } else {
+        // Check if room exists and auto-open join view with code prefilled
+        const check = await fetch(`/api/rooms/${initialCode}/state`);
+        if (check.ok) {
+          document.getElementById('joinCodeInput').value = initialCode;
+          Core.toast(`Room ${initialCode} found! Enter your name and click Join Room.`);
+        }
+      }
+    }
+  })();
+</script>
+</body>
+</html>
+

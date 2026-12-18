@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Live Auction Hall - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('room', ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}">
+  <!-- Top Control Bar -->
+  <div class="between" style="margin-bottom:14px">
+    <div class="row">
+      <span class="badge" id="roomBadge">ROOM ...</span>
+      <span class="badge role" id="lotProgress">Lot 0 / 0</span>
+      <span class="badge os" id="setBadge">SET</span>
+      <span class="note" id="myTeamPill"></span>
+    </div>
+    <div class="row">
+      <button class="btn sm line" id="btnPeekSquad" type="button">My Squad</button>
+      <button class="btn sm line" id="btnPeekTeams" type="button">Teams</button>
+      <button class="btn sm line" id="btnPeekPlayers" type="button">Players</button>
+      <select id="speedSelect" aria-label="Auction speed" style="min-height:36px;padding:4px 10px;font-size:13px">
+        <option value="0.5">0.5x</option>
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x Speed</option>
+        <option value="2">2x Speed</option>
+        <option value="3">3x Speed</option>
+      </select>
+      <button class="btn sm line" id="btnMoreControls" type="button">More</button>
+    </div>
+  </div>
+
+  <!-- Done / Season Ready Banner -->
+  <section id="doneBanner" class="panel" style="display:none;margin-bottom:16px;border:2px solid var(--go)">
+    <div class="between">
+      <div>
+        <h2>Auction Complete!</h2>
+        <p class="sub" id="doneSummary">All 10 franchise squads are locked (auto-filled to 18 minimum where needed).</p>
+      </div>
+      <div class="row">
+        <button class="btn line" id="btnUnsoldRound" type="button" style="display:none">Run Unsold Round</button>
+        <button class="btn big" id="btnStartSeason" type="button">Play IPL Season &rarr;</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Accelerated Round Prompt -->
+  <section id="accelPanel" class="panel" style="display:none;margin-bottom:16px;border:2px solid var(--go)">
+    <div class="between">
+      <div>
+        <span class="badge">SET 12 COMPLETE</span>
+        <h2 style="margin-top:6px">Accelerated or Full Auction?</h2>
+        <p class="sub">Choose <b>Accelerated</b> to call only nominated/starred players from remaining sets, or continue with <b>Full Auction</b>.</p>
+      </div>
+      <div class="row">
+        <button class="btn line" id="btnContinueFull" type="button">Full Auction (Everyone)</button>
+        <button class="btn" id="btnStartAccel" type="button">Accelerated (Use Starred / Top Picks)</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="hall-shell">
+    <div>
+      <!-- 3D Arena Canvas -->
+      <div class="arena-canvas-wrap" id="arenaWrap">
+        <canvas id="hallCanvas"></canvas>
+        <div class="cam-bar">
+          <button type="button" data-cam="stage" class="active">Stage</button>
+          <button type="button" data-cam="mine">My Table</button>
+          <button type="button" data-cam="drone">Drone</button>
+          <button type="button" data-cam="back">Back</button>
+        </div>
+      </div>
+
+      <!-- Current Lot Stage Card -->
+      <section class="lot-card" id="lotCard">
+        <div class="between">
+          <span class="call-banner call-BIDDING" id="stageBanner">WAITING FOR NEXT LOT</span>
+          <span class="note" id="rtmNotice"></span>
+        </div>
+
+        <div class="between" style="margin-top:16px;align-items:flex-start">
+          <div>
+            <h1 id="playerName" style="font-size:clamp(26px,3.5vw,40px)">Loading Auction...</h1>
+            <div class="row" style="margin-top:8px" id="playerBadges"></div>
+          </div>
+          <div style="text-align:right">
+            <div class="note">Rating</div>
+            <div style="font-size:28px;font-weight:900;color:var(--go)" id="playerRating">--</div>
+          </div>
+        </div>
+
+        <div class="timer-track"><div class="timer-fill" id="timerFill"></div></div>
+
+        <div class="bid-box">
+          <div>
+            <div class="note" id="bidLabel">Base Price</div>
+            <div class="price-big num" id="currentPrice">₹0</div>
+            <div style="margin-top:6px;font-weight:750" id="leaderLine">No bids yet</div>
+          </div>
+          <div class="row">
+            <button class="btn big" id="btnBid" type="button">BID</button>
+            <button class="btn big line" id="btnPass" type="button">Pass</button>
+          </div>
+        </div>
+
+        <!-- RTM Decision Bar -->
+        <div id="rtmBar" class="panel" style="display:none;margin-top:14px;background:rgba(168,85,247,0.16);border:2px solid #a855f7">
+          <div class="between">
+            <div>
+              <b>Right-to-Match Available!</b>
+              <p class="note" id="rtmPromptText"></p>
+            </div>
+            <div class="row">
+              <button class="btn good" id="btnUseRtm" type="button">Use RTM Card</button>
+              <button class="btn line" id="btnDeclineRtm" type="button">Let Go</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="note" style="margin-top:10px" id="bidHintLine"></div>
+      </section>
+
+      <!-- All 10 Purses -->
+      <section style="margin-top:18px">
+        <h3>Franchise Purses &amp; Slots</h3>
+        <div class="purses-grid" id="pursesGrid"></div>
+      </section>
+    </div>
+
+    <!-- Right Sidebar: Live Feed & Room Chat -->
+    <aside class="panel">
+      <div class="between" style="margin-bottom:10px">
+        <h3>Auction Log</h3>
+        <button class="btn sm line" id="btnCopyInvite" type="button">Invite</button>
+      </div>
+      <div class="feed-list" id="eventFeed"></div>
+      <form id="chatForm" class="row" style="margin-top:12px">
+        <input id="chatInput" type="text" placeholder="Say something to the hall..." style="flex:1;min-height:38px">
+        <button class="btn sm" type="submit">Send</button>
+      </form>
+    </aside>
+  </div>
+</main>
+
+<!-- Peek Side Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="peekDrawer" aria-label="Auction peek drawer">
+  <div class="between" style="margin-bottom:14px">
+    <h2 id="drawerTitle">My Squad</h2>
+    <button class="btn sm line" id="btnCloseDrawer" type="button">Close</button>
+  </div>
+  <div id="drawerBody"></div>
+</aside>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('room', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+  import { SoundEngine } from '/js/sound.js';
+  import { Hall3D } from '/js/hall3d.js';
+
+  const code = document.querySelector('main').dataset.room;
+  let session = Core.getSession(code);
+  let seed = null;
+  let state = null;
+  let lastAnnouncedKey = '';
+  let lastSeqSeen = 0;
+
+  const hallCanvas = document.getElementById('hallCanvas');
+  const hall = new Hall3D(hallCanvas, teamCode => openDrawer('team', teamCode));
+
+  function myTeamCode() {
+    return session?.teamCode || 'CSK';
+  }
+
+  function applyHallVisibility() {
+    const s = Core.getSettings();
+    document.getElementById('arenaWrap').style.display = s.hall3d ? 'block' : 'none';
+  }
+
+  window.addEventListener('gb:settings-change', applyHallVisibility);
+
+  function renderState() {
+    if (!state || !seed) return;
+    if (state.phase === 'RETAIN') { location.href = `/retain/${code}`; return; }
+    if (state.phase === 'TRADE') { location.href = `/deals/${code}`; return; }
+    if (state.phase === 'LEAGUE') { location.href = `/season/${code}`; return; }
+
+    hall.update(state, myTeamCode());
+
+    document.getElementById('roomBadge').textContent = `ROOM ${state.code} • ${state.mode}`;
+    document.getElementById('lotProgress').textContent = `Lot ${Math.max(1, state.currentLotIndex + 1)} / ${state.totalLots}`;
+    document.getElementById('speedSelect').value = String(state.speed);
+
+    const myTeam = state.teams.find(t => t.code === myTeamCode());
+    if (myTeam) {
+      document.getElementById('myTeamPill').textContent =
+        `You: ${myTeam.code} • Purse ${Core.formatMoney(myTeam.purse)} • ${myTeam.squadCount}/25`;
+    }
+
+    document.getElementById('doneBanner').style.display = state.phase === 'DONE' ? 'block' : 'none';
+    document.getElementById('btnUnsoldRound').style.display = (state.phase === 'DONE' && state.unsoldCount > 0 && !state.finalUnsoldRound) ? 'inline-flex' : 'none';
+    document.getElementById('accelPanel').style.display = state.phase === 'ACCELERATED_PICK' ? 'block' : 'none';
+
+    const lot = state.currentLot;
+    if (lot) {
+      const p = lot.player;
+      document.getElementById('setBadge').textContent = `SET ${lot.setCode}`;
+      document.getElementById('playerName').textContent = p.n;
+      document.getElementById('playerRating').textContent = p.q;
+      document.getElementById('playerBadges').innerHTML = `
+        <span class="badge role">${p.r}</span>
+        <span class="badge ${p.c !== 'IN' ? 'os' : ''}">${p.c}</span>
+        <span class="badge">${p.cap ? 'Capped' : 'Uncapped'}</span>
+        ${p.s ? `<span class="badge">${p.s === 'p' ? 'Pace' : 'Spin'}</span>` : ''}
+        <span class="badge">Base ${Core.formatMoney(p.b)}</span>
+      `;
+
+      const stageMap = {
+        BIDDING: 'LIVE BIDDING',
+        CALL_1: 'GOING ONCE!',
+        CALL_2: 'GOING TWICE!',
+        FINAL_CALL: 'FINAL CALL!',
+        RTM_WAIT: 'RIGHT TO MATCH',
+        SOLD: `SOLD TO ${lot.soldToTeam}!`,
+        UNSOLD: 'UNSOLD',
+        REST: 'NEXT LOT...'
+      };
+      const banner = document.getElementById('stageBanner');
+      banner.textContent = stageMap[state.stage] || state.stage;
+      banner.className = `call-banner call-${state.stage}`;
+
+      document.getElementById('rtmNotice').textContent = lot.rtmTeamCode
+        ? `RTM Eligible: ${lot.rtmTeamCode}`
+        : (lot.nominatedBy?.length ? `Shortlisted by: ${lot.nominatedBy.join(', ')}` : '');
+
+      document.getElementById('bidLabel').textContent = state.highestBidderTeam ? 'Current Highest Bid' : 'Opening Base Price';
+      document.getElementById('currentPrice').textContent = Core.formatMoney(state.currentBid);
+
+      const leadTeam = state.highestBidderTeam ? state.teams.find(t => t.code === state.highestBidderTeam) : null;
+      document.getElementById('leaderLine').innerHTML = leadTeam
+        ? `<span style="color:${leadTeam.c1}">●</span> Held by <b>${leadTeam.name} (${leadTeam.code})</b>`
+        : 'Waiting for opening bid...';
+
+      const btnBid = document.getElementById('btnBid');
+      const btnPass = document.getElementById('btnPass');
+      const activeStage = ['BIDDING', 'CALL_1', 'CALL_2', 'FINAL_CALL'].includes(state.stage);
+      const isLeader = state.highestBidderTeam === myTeamCode();
+      const canBid = activeStage && !isLeader && !myTeam?.passed && state.phase === 'PLAY';
+
+      btnBid.disabled = !canBid;
+      btnBid.textContent = isLeader ? 'LEADING' : `BID ${Core.formatMoney(lot.nextBidAmount)}`;
+      btnPass.disabled = !activeStage || isLeader || myTeam?.passed || state.phase !== 'PLAY';
+
+      const reserve = Math.max(0, 18 - ((myTeam?.squadCount || 0) + 1)) * 30;
+      document.getElementById('bidHintLine').textContent =
+        `Next increment: ${Core.formatMoney(lot.nextBidAmount)} • Required min-18 reserve: ${Core.formatMoney(reserve)} • Shortcuts: [B/Space] Bid, [P] Pass, [C] Camera`;
+
+      // RTM Prompt
+      const showRtm = state.stage === 'RTM_WAIT' && lot.rtmTeamCode === myTeamCode();
+      document.getElementById('rtmBar').style.display = showRtm ? 'block' : 'none';
+      if (showRtm) {
+        document.getElementById('rtmPromptText').textContent =
+          `Match ${state.highestBidderTeam}'s winning bid of ${Core.formatMoney(state.currentBid)} for ${p.n}?`;
+      }
+
+      handleAudioCues(lot);
+    }
+
+    // Purses Grid
+    document.getElementById('pursesGrid').innerHTML = state.teams.map(t => {
+      const isLead = t.code === state.highestBidderTeam;
+      const isMe = t.code === myTeamCode();
+      return `<button type="button" class="purse-card ${isLead ? 'lead' : ''} ${t.passed ? 'passed' : ''} ${isMe ? 'me' : ''}"
+        data-team-card="${t.code}" style="text-align:left;border-top:3px solid ${t.c1}">
+        <div class="between">
+          <b>${t.code} ${t.human ? '👤' : ''}</b>
+          <span class="num" style="font-weight:800;color:var(--go)">${Core.formatMoney(t.purse)}</span>
+        </div>
+        <div class="note" style="margin-top:4px">${t.squadCount}/25 · OS ${t.overseasCount}/8 ${t.rtmCards ? `· RTM ${t.rtmCards}` : ''}</div>
+      </button>`;
+    }).join('');
+
+    document.querySelectorAll('[data-team-card]').forEach(el => {
+      el.onclick = () => openDrawer('team', el.dataset.teamCard);
+    });
+
+    // Event Feed
+    document.getElementById('eventFeed').innerHTML = [...state.events].reverse().map(ev => {
+      const cls = ev.type === 'SOLD' || ev.type === 'RTM' ? 'sold' : ev.type === 'BID' ? 'bid' : ev.type === 'CALL' ? 'call' : '';
+      return `<div class="feed-item ${cls}">${ev.teamCode ? `<b>${ev.teamCode}:</b> ` : ''}${ev.text}</div>`;
+    }).join('');
+
+    // Refresh open drawer live
+    if (document.getElementById('peekDrawer').classList.contains('open')) {
+      renderDrawerContent();
+    }
+  }
+
+  function handleAudioCues(lot) {
+    const newest = state.events[state.events.length - 1];
+    if (newest && newest.seq > lastSeqSeen) {
+      lastSeqSeen = newest.seq;
+      if (newest.type === 'BID') {
+        SoundEngine.bid();
+        if (newest.amount >= 500 && newest.amount % 500 === 0) SoundEngine.crowdCheer(newest.amount >= 1000);
+      } else if (newest.type === 'CALL') {
+        SoundEngine.gavel(1);
+        SoundEngine.speak(newest.text);
+      } else if (newest.type === 'SOLD' || newest.type === 'RTM') {
+        SoundEngine.gavel(3);
+        SoundEngine.crowdCheer(newest.amount >= 800);
+        SoundEngine.speak(newest.text);
+      } else if (newest.type === 'UNSOLD') {
+        SoundEngine.gavel(2);
+        SoundEngine.speak(newest.text);
+      }
+    }
+    const lotKey = `${lot.index}:${lot.player.id}`;
+    if (lotKey !== lastAnnouncedKey) {
+      lastAnnouncedKey = lotKey;
+      SoundEngine.speak(`Next player, ${lot.player.n}, base price ${Core.formatMoney(lot.player.b)}`);
+    }
+  }
+
+  // Smooth countdown timer bar
+  setInterval(() => {
+    if (!state || state.phase !== 'PLAY' || state.paused) return;
+    const totalMs = state.stage === 'BIDDING'
+      ? (state.bidTimerSec * 1000) / state.speed
+      : ['CALL_1', 'CALL_2', 'FINAL_CALL'].includes(state.stage)
+        ? 2000 / state.speed
+        : (state.restTimerSec * 1000) / state.speed;
+    const remMs = Math.max(0, state.stageDeadlineMs - Date.now());
+    const pct = Math.min(100, Math.max(0, (remMs / totalMs) * 100));
+    document.getElementById('timerFill').style.width = `${pct}%`;
+  }, 80);
+
+  // Actions
+  document.getElementById('btnBid').onclick = async () => {
+    const res = await fetch(`/api/rooms/${code}/bid`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode() })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      Core.toast(err.error || 'Cannot bid');
+    }
+  };
+
+  document.getElementById('btnPass').onclick = async () => {
+    await fetch(`/api/rooms/${code}/pass`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode() })
+    });
+  };
+
+  document.getElementById('btnUseRtm').onclick = () => sendRtm(true);
+  document.getElementById('btnDeclineRtm').onclick = () => sendRtm(false);
+  async function sendRtm(use) {
+    await fetch(`/api/rooms/${code}/rtm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode(), use })
+    });
+  }
+
+  document.getElementById('speedSelect').onchange = async e => {
+    await fetch(`/api/rooms/${code}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speed: Number(e.target.value) })
+    });
+  };
+
+  document.getElementById('btnContinueFull').onclick = () => submitAccel(true);
+  document.getElementById('btnStartAccel').onclick = () => submitAccel(false);
+  async function submitAccel(full) {
+    const stars = Core.getStars();
+    await fetch(`/api/rooms/${code}/accelerated`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode(), full, picks: stars })
+    });
+  }
+
+  document.getElementById('btnUnsoldRound').onclick = async () => {
+    await fetch(`/api/rooms/${code}/unsold-round`, { method: 'POST' });
+  };
+
+  document.getElementById('btnStartSeason').onclick = async () => {
+    await fetch(`/api/rooms/${code}/season/start`, { method: 'POST' });
+    location.href = `/season/${code}`;
+  };
+
+  document.getElementById('btnCopyInvite').onclick = () => {
+    const url = `${location.origin}/#join/${code}`;
+    navigator.clipboard?.writeText(url);
+    Core.toast(`Invite copied: ${url}`);
+  };
+
+  document.getElementById('chatForm').onsubmit = async e => {
+    e.preventDefault();
+    const inp = document.getElementById('chatInput');
+    const msg = inp.value.trim();
+    if (!msg) return;
+    inp.value = '';
+    await fetch(`/api/rooms/${code}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode(), message: msg })
+    });
+  };
+
+  document.getElementById('btnMoreControls').onclick = () => {
+    const dlg = document.getElementById('globalDialog');
+    dlg.className = '';
+    dlg.innerHTML = `
+      <div class="between" style="margin-bottom:14px">
+        <h2>Hall Controls</h2>
+        <button class="btn sm line" id="closeMore">Close</button>
+      </div>
+      <div style="display:grid;gap:12px">
+        <label>Bid Clock (seconds)<br>
+          <select id="moreTimer" style="width:100%;margin-top:4px">
+            <option value="3" ${state.bidTimerSec===3?'selected':''}>3s</option>
+            <option value="5" ${state.bidTimerSec===5?'selected':''}>5s</option>
+            <option value="8" ${state.bidTimerSec===8?'selected':''}>8s</option>
+            <option value="12" ${state.bidTimerSec===12?'selected':''}>12s</option>
+          </select>
+        </label>
+        <label>AI Bot Difficulty<br>
+          <select id="moreDiff" style="width:100%;margin-top:4px">
+            <option value="EASY" ${state.difficulty==='EASY'?'selected':''}>Easy</option>
+            <option value="NORMAL" ${state.difficulty==='NORMAL'?'selected':''}>Normal</option>
+            <option value="TOUGH" ${state.difficulty==='TOUGH'?'selected':''}>Tough</option>
+          </select>
+        </label>
+        <label class="switch-row">
+          <span><b>AI Computer Bidders</b><small>Unclaimed teams bid automatically when enabled</small></span>
+          <input type="checkbox" id="moreAiBots" ${state.aiBotsEnabled ? 'checked' : ''}>
+        </label>
+        <div class="row">
+          <button class="btn line" id="btnTogglePause" type="button" style="flex:1">${state.paused ? 'Resume' : 'Pause'}</button>
+          <button class="btn line" id="btnSkipPlayer" type="button" style="flex:1">Skip Player</button>
+          <button class="btn line" id="btnSkipSet" type="button" style="flex:1">Skip Set</button>
+        </div>
+      </div>`;
+    dlg.showModal();
+    dlg.querySelector('#closeMore').onclick = () => dlg.close();
+    dlg.querySelector('#moreTimer').onchange = async e => {
+      await fetch(`/api/rooms/${code}/settings`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({bidTimerSec:Number(e.target.value)}) });
+    };
+    dlg.querySelector('#moreDiff').onchange = async e => {
+      await fetch(`/api/rooms/${code}/settings`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({difficulty:e.target.value}) });
+    };
+    dlg.querySelector('#moreAiBots').onchange = async e => {
+      await fetch(`/api/rooms/${code}/settings`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({aiBotsEnabled:e.target.checked}) });
+      Core.toast(e.target.checked ? 'AI Computer Bidders enabled' : 'Humans-Only mode: AI bots paused');
+    };
+    dlg.querySelector('#btnTogglePause').onclick = async () => {
+      await fetch(`/api/rooms/${code}/settings`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({paused:!state.paused}) });
+      dlg.close();
+    };
+    dlg.querySelector('#btnSkipPlayer').onclick = async () => {
+      await fetch(`/api/rooms/${code}/skip-player`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({participantId:session?.participantId||''}) });
+      dlg.close();
+    };
+    dlg.querySelector('#btnSkipSet').onclick = async () => {
+      await fetch(`/api/rooms/${code}/skip-set`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({participantId:session?.participantId||''}) });
+      dlg.close();
+    };
+  };
+
+  // Camera buttons
+  document.querySelectorAll('[data-cam]').forEach(btn => {
+    btn.onclick = () => {
+      hall.setCamera(btn.dataset.cam);
+      document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b === btn));
+    };
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    if (document.getElementById('globalDialog').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b' || (k === ' ' && !/BUTTON|A/.test(e.target.tagName))) {
+      e.preventDefault();
+      document.getElementById('btnBid').click();
+    } else if (k === 'p') {
+      document.getElementById('btnPass').click();
+    } else if (k === 'c') {
+      const next = hall.nextCamera();
+      document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === next));
+    }
+  });
+
+  // Peek Drawer
+  let drawerMode = 'team';
+  let drawerArg = myTeamCode();
+  function openDrawer(mode, arg) {
+    drawerMode = mode;
+    drawerArg = arg || myTeamCode();
+    document.getElementById('drawerBackdrop').classList.add('open');
+    document.getElementById('peekDrawer').classList.add('open');
+    renderDrawerContent();
+  }
+  function closeDrawer() {
+    document.getElementById('drawerBackdrop').classList.remove('open');
+    document.getElementById('peekDrawer').classList.remove('open');
+  }
+  document.getElementById('btnCloseDrawer').onclick = closeDrawer;
+  document.getElementById('drawerBackdrop').onclick = closeDrawer;
+  document.getElementById('btnPeekSquad').onclick = () => openDrawer('team', myTeamCode());
+  document.getElementById('btnPeekTeams').onclick = () => openDrawer('teams');
+  document.getElementById('btnPeekPlayers').onclick = () => openDrawer('players');
+
+  function renderDrawerContent() {
+    const title = document.getElementById('drawerTitle');
+    const body = document.getElementById('drawerBody');
+    if (drawerMode === 'team') {
+      const t = state.teams.find(x => x.code === drawerArg) || state.teams[0];
+      title.textContent = `${t.name} (${t.code})`;
+      body.innerHTML = `<p class="sub">Purse: <b>${Core.formatMoney(t.purse)}</b> • Squad: <b>${t.squadCount}/25</b> • Overseas: <b>${t.overseasCount}/8</b></p>
+        <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Player</th><th>Role</th><th>Price</th></tr></thead><tbody>
+        ${t.squad.map(se => {
+          const p = seed.playerMap[se.playerId];
+          return `<tr><td><b>${p?.n || se.playerId}</b> ${p?.c !== 'IN' ? '<span class="badge os">' + p?.c + '</span>' : ''}</td><td>${p?.r || ''}</td><td class="num">${Core.formatMoney(se.priceLakhs)}</td></tr>`;
+        }).join('')}</tbody></table></div>`;
+    } else if (drawerMode === 'teams') {
+      title.textContent = 'All 10 Franchises';
+      body.innerHTML = `<div style="display:grid;gap:10px">${state.teams.map(t => `
+        <button class="panel" data-open-tm="${t.code}" style="text-align:left;padding:14px;border-left:4px solid ${t.c1}">
+          <div class="between"><b>${t.name}</b><b class="num">${Core.formatMoney(t.purse)}</b></div>
+          <div class="note">${t.squadCount}/25 players • ${t.overseasCount}/8 overseas</div>
+        </button>`).join('')}</div>`;
+      body.querySelectorAll('[data-open-tm]').forEach(b => b.onclick = () => openDrawer('team', b.dataset.openTm));
+    } else if (drawerMode === 'players') {
+      title.textContent = 'Upcoming & Starred Players';
+      const stars = Core.getStars();
+      const upcoming = seed.players.filter(p => p.set).slice(0, 60);
+      body.innerHTML = `<p class="note">Star players to prioritize them in the Accelerated Round.</p>
+        <div style="display:grid;gap:8px;margin-top:10px">${upcoming.map(p => {
+          const starred = stars.includes(p.id);
+          return `<div class="between" style="padding:8px 12px;background:var(--card);border-radius:12px">
+            <div><b>${p.n}</b> <span class="badge role">${p.r}</span> <span class="note">Set ${p.set} · Q${p.q} · ${Core.formatMoney(p.b)}</span></div>
+            <button class="btn sm line" data-star="${p.id}">${starred ? '★' : '☆'}</button>
+          </div>`;
+        }).join('')}</div>`;
+      body.querySelectorAll('[data-star]').forEach(b => b.onclick = () => {
+        Core.toggleStar(b.dataset.star);
+        renderDrawerContent();
+      });
+    }
+  }
+
+  (async () => {
+    seed = await Core.loadSeed();
+    applyHallVisibility();
+    hall.start();
+
+    // Auto-claim seat if visitor landed directly without session
+    if (!session) {
+      const joinRes = await fetch(`/api/rooms/${code}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: localStorage.getItem('gb:name') || 'Spectator' })
+      });
+      if (joinRes.ok) {
+        const jd = await joinRes.json();
+        Core.saveSession(code, { participantId: jd.participantId, teamCode: jd.teamCode, host: jd.host });
+        session = Core.getSession(code);
+      }
+    }
+
+    const es = new EventSource(`/api/rooms/${code}/stream`);
+    es.addEventListener('state', ev => {
+      state = JSON.parse(ev.data);
+      renderState();
+    });
+  })();
+</script>
+</body>
+</html>
+

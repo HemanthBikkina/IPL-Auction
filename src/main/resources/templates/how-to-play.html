@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('How to Play - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('home', null)}"></header>
+
+<main class="wrap pad">
+  <h1>How GreatBidder Works</h1>
+  <p class="sub" style="margin-top:6px">Everything you need to master the IPL 2027 Mock Auction, Trades, RTM Cards, and Season Simulator.</p>
+
+  <div class="tile-grid" style="margin-top:20px">
+    <section class="panel">
+      <h2>1. Mini vs Mega Auction</h2>
+      <p class="sub" style="margin-top:8px">In <b>Mini Auction</b>, pick one of the 10 IPL franchises with its real 2027 purse and retained squad. In <b>Mega Auction</b>, all teams reset to ₹150 cr, retain up to 5 players (₹18/14/11/9/7 cr capped, ₹4 cr uncapped), and receive up to 3 Right-to-Match (RTM) cards.</p>
+    </section>
+
+    <section class="panel">
+      <h2>2. Bidding &amp; Hammer Calls</h2>
+      <p class="sub" style="margin-top:8px">295 players appear across 40 sets. Increments rise by ₹5 L up to ₹1 cr, ₹10 L up to ₹2 cr, ₹20 L up to ₹10 cr, and ₹25 L above ₹10 cr. After the clock expires, the auctioneer calls <i>Going once, Going twice, Final call!</i></p>
+    </section>
+
+    <section class="panel">
+      <h2>3. Squad Rules &amp; Accelerated Round</h2>
+      <p class="sub" style="margin-top:8px">Build a squad of 18 to 25 players (max 8 overseas). You must keep ₹30 L per slot needed to reach 18. After Set 12, choose Accelerated or Full Auction, then run an Unsold Round if needed.</p>
+    </section>
+
+    <section class="panel">
+      <h2>4. Play the IPL Season</h2>
+      <p class="sub" style="margin-top:8px">Set your Playing XI (max 4 overseas) + Impact Player, choose batting/bowling tactics, play 14 league rounds + Playoffs, and chase the Orange Cap, Purple Cap, and IPL Trophy!</p>
+    </section>
+  </div>
+
+  <div style="margin-top:20px">
+    <a class="btn big" href="/">Back to Auction Home</a>
+  </div>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('home', null)}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+</body>
+</html>
+

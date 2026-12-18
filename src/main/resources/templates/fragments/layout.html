@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title th:text="${title}">GreatBidder: IPL 2027 Mock Auction</title>
+  <link rel="icon" type="image/svg+xml" th:href="@{/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script>
+    try {
+      if (JSON.parse(localStorage.getItem('gb:settings') || '{}').light) {
+        document.documentElement.dataset.theme = 'light';
+      }
+      if (location.hash && location.hash.startsWith('#join/')) {
+        location.replace('/join/' + encodeURIComponent(location.hash.slice(6).trim().toUpperCase()));
+      }
+    } catch {}
+  </script>
+</head>
+<body>
+
+<header class="top" th:fragment="topbar(activeNav, roomCode)">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="13" r="12" fill="#ffc21a"/>
+      <path d="M14 23h6l1 10h-8z" fill="#b9793f"/>
+      <path d="M11 10.5h12M11 15.5h12" stroke="#1d2a7c" stroke-width="2.6" stroke-linecap="round"/>
+    </svg>
+    <span>GreatBidder</span>
+  </a>
+  <nav aria-label="Primary navigation">
+    <a href="/" th:attr="aria-current=${activeNav == 'home' ? 'page' : null}">Play</a>
+    <a th:href="${roomCode != null ? '/room/' + roomCode : '/friends'}" data-room-link="room"
+       th:attr="aria-current=${activeNav == 'room' ? 'page' : null}">Auction</a>
+    <a th:href="${roomCode != null ? '/squad/' + roomCode : '/squad'}" data-room-link="squad"
+       th:attr="aria-current=${activeNav == 'squad' ? 'page' : null}">My squad</a>
+    <a th:href="${roomCode != null ? '/teams?room=' + roomCode : '/teams'}" data-room-link="teams"
+       th:attr="aria-current=${activeNav == 'teams' ? 'page' : null}">Teams</a>
+    <a th:href="${roomCode != null ? '/players?room=' + roomCode : '/players'}" data-room-link="players"
+       th:attr="aria-current=${activeNav == 'players' ? 'page' : null}">Players</a>
+    <a th:href="${roomCode != null ? '/season/' + roomCode : '/season'}" data-room-link="season"
+       th:attr="aria-current=${activeNav == 'season' ? 'page' : null}">Season</a>
+  </nav>
+  <button class="icon-btn" id="btnTheme" title="Toggle theme" aria-label="Toggle theme">☀️</button>
+  <button class="icon-btn" id="btnRules" title="Rules" aria-label="How it works">ℹ️</button>
+  <button class="icon-btn" id="btnSettings" title="Settings" aria-label="Sound and hall settings">⚙️</button>
+</header>
+
+<nav class="tabs" aria-label="Mobile navigation" th:fragment="bottomtabs(activeNav, roomCode)">
+  <a href="/" th:attr="aria-current=${activeNav == 'home' ? 'page' : null}">🏠<span>Play</span></a>
+  <a th:href="${roomCode != null ? '/room/' + roomCode : '/friends'}" data-room-link="room"
+     th:attr="aria-current=${activeNav == 'room' ? 'page' : null}">🔨<span>Auction</span></a>
+  <a th:href="${roomCode != null ? '/squad/' + roomCode : '/squad'}" data-room-link="squad"
+     th:attr="aria-current=${activeNav == 'squad' ? 'page' : null}">📋<span>Squad</span></a>
+  <a th:href="${roomCode != null ? '/teams?room=' + roomCode : '/teams'}" data-room-link="teams"
+     th:attr="aria-current=${activeNav == 'teams' ? 'page' : null}">🛡️<span>Teams</span></a>
+  <a th:href="${roomCode != null ? '/season/' + roomCode : '/season'}" data-room-link="season"
+     th:attr="aria-current=${activeNav == 'season' ? 'page' : null}">🏏<span>Season</span></a>
+</nav>
+
+<div th:fragment="footer">
+  <footer>
+    <div class="wrap">
+      <p>Unofficial fan-made IPL 2027 mock auction &amp; season game built with Spring Boot &amp; Thymeleaf. Ratings, computer bids, and match results are part of the simulation.</p>
+      <p style="margin-top:8px;display:flex;gap:16px">
+        <a href="/how-to-play">How to play</a>
+        <a href="/friends">Multiplayer Rooms</a>
+        <a href="/join/PNBSE">Join Showcase Room (PNBSE)</a>
+      </p>
+    </div>
+  </footer>
+  <dialog id="globalDialog"></dialog>
+  <div id="toast" role="status"></div>
+  <script type="module" th:src="@{/js/core.js}"></script>
+</div>
+
+</body>
+</html>
+

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Trade Window - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('room', ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}">
+  <div class="between">
+    <div>
+      <span class="badge">PRE-AUCTION TRADE WINDOW</span>
+      <h1 style="margin-top:6px">Trade retained players</h1>
+      <p class="sub">Swap up to 3 players each way with cash adjustment (max 3 trades per team). Players bring their retention fee with them.</p>
+    </div>
+    <div class="row">
+      <div class="panel" style="padding:10px 16px"><span class="note">Closes in: </span><b id="tradeClock" class="num">3:00</b></div>
+      <button class="btn big" id="btnReadyAuction" type="button">Enter Auction Hall</button>
+    </div>
+  </div>
+
+  <div id="pendingInbox" style="margin-top:16px"></div>
+
+  <div class="hall-shell" style="margin-top:18px;grid-template-columns:1fr 1fr">
+    <section class="panel">
+      <div class="between">
+        <h2 id="myTradeTitle">My Squad</h2>
+        <b class="num" id="myTradePurse"></b>
+      </div>
+      <div class="chips" id="myTradePlayers" style="margin-top:12px"></div>
+    </section>
+
+    <section class="panel">
+      <div class="between">
+        <label style="font-weight:800">Partner Team:
+          <select id="partnerSelect" style="margin-left:8px"></select>
+        </label>
+        <b class="num" id="partnerPurse"></b>
+      </div>
+      <div class="chips" id="partnerPlayers" style="margin-top:12px"></div>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:16px">
+    <div class="between">
+      <div>
+        <h3>Offer Summary</h3>
+        <p class="sub" id="offerSummaryText">Select players from either side to propose a deal.</p>
+      </div>
+      <div class="row">
+        <label>Cash (₹ Lakhs, + you pay, - you receive):
+          <input type="number" id="cashAdjust" value="0" step="25" style="width:120px;margin-left:6px">
+        </label>
+        <button class="btn" id="btnProposeTrade" type="button">Propose Trade</button>
+      </div>
+    </div>
+    <div id="tradeLog" class="feed-list" style="margin-top:12px;max-height:180px"></div>
+  </section>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('room', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const code = document.querySelector('main').dataset.room;
+  const session = Core.getSession(code);
+  const myTeamCode = session?.teamCode || 'CSK';
+
+  let seed = null;
+  let state = null;
+  let offerIds = [];
+  let askIds = [];
+
+  function render() {
+    if (!state || !seed) return;
+    if (state.phase === 'PLAY') { location.href = `/room/${code}`; return; }
+
+    const sec = Math.max(0, Math.ceil((state.phaseEndsAtMs - state.serverNowMs) / 1000));
+    const min = Math.floor(sec / 60);
+    const rem = String(sec % 60).padStart(2, '0');
+    document.getElementById('tradeClock').textContent = `${min}:${rem}`;
+
+    const myTeam = state.teams.find(t => t.code === myTeamCode);
+    document.getElementById('myTradeTitle').textContent = `${myTeam.name} (${myTeam.tradesUsed}/3 trades)`;
+    document.getElementById('myTradePurse').textContent = Core.formatMoney(myTeam.purse);
+
+    const sel = document.getElementById('partnerSelect');
+    if (!sel.options.length) {
+      sel.innerHTML = state.teams.filter(t => t.code !== myTeamCode)
+        .map(t => `<option value="${t.code}">${t.code} - ${t.name}</option>`).join('');
+      sel.onchange = () => { askIds = []; render(); };
+    }
+    const partner = state.teams.find(t => t.code === sel.value);
+    document.getElementById('partnerPurse').textContent = Core.formatMoney(partner.purse);
+
+    document.getElementById('myTradePlayers').innerHTML = myTeam.squad.map(se => {
+      const p = seed.playerMap[se.playerId];
+      const on = offerIds.includes(se.playerId);
+      return `<button type="button" class="chip" data-offer="${se.playerId}"
+        style="border:2px solid ${on ? 'var(--go)' : 'transparent'}">${p.n} <small>${Core.formatMoney(se.priceLakhs)}</small></button>`;
+    }).join('');
+
+    document.getElementById('partnerPlayers').innerHTML = partner.squad.map(se => {
+      const p = seed.playerMap[se.playerId];
+      const on = askIds.includes(se.playerId);
+      return `<button type="button" class="chip" data-ask="${se.playerId}"
+        style="border:2px solid ${on ? 'var(--go)' : 'transparent'}">${p.n} <small>${Core.formatMoney(se.priceLakhs)}</small></button>`;
+    }).join('');
+
+    document.querySelectorAll('[data-offer]').forEach(b => b.onclick = () => {
+      const id = b.dataset.offer;
+      const i = offerIds.indexOf(id);
+      if (i >= 0) offerIds.splice(i, 1);
+      else if (offerIds.length < 3) offerIds.push(id);
+      render();
+    });
+    document.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => {
+      const id = b.dataset.ask;
+      const i = askIds.indexOf(id);
+      if (i >= 0) askIds.splice(i, 1);
+      else if (askIds.length < 3) askIds.push(id);
+      render();
+    });
+
+    const offerNames = offerIds.map(id => seed.playerMap[id]?.n).join(', ') || 'None';
+    const askNames = askIds.map(id => seed.playerMap[id]?.n).join(', ') || 'None';
+    document.getElementById('offerSummaryText').textContent = `Sending: [${offerNames}] ↔ Requesting: [${askNames}]`;
+
+    // Pending offers to me
+    const inbox = state.trades.filter(t => t.toTeam === myTeamCode && t.status === 'PENDING');
+    document.getElementById('pendingInbox').innerHTML = inbox.map(t => `
+      <div class="panel between" style="border:2px solid var(--go);margin-bottom:10px">
+        <span><b>Incoming offer from ${t.fromTeam}</b> — Offers ${t.offerPlayerIds.map(id => seed.playerMap[id]?.n).join(', ') || 'Cash'} for ${t.askPlayerIds.map(id => seed.playerMap[id]?.n).join(', ')} (Cash: ${Core.formatMoney(t.cashLakhs)})</span>
+        <div class="row">
+          <button class="btn sm good" data-resp="${t.id}" data-acc="1">Accept</button>
+          <button class="btn sm danger" data-resp="${t.id}" data-acc="0">Decline</button>
+        </div>
+      </div>`).join('');
+
+    document.querySelectorAll('[data-resp]').forEach(b => b.onclick = async () => {
+      await fetch(`/api/rooms/${code}/trade/${b.dataset.resp}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamCode: myTeamCode, accept: b.dataset.acc === '1' })
+      });
+    });
+
+    document.getElementById('tradeLog').innerHTML = [...state.trades].reverse().map(t =>
+      `<div class="feed-item"><b>${t.fromTeam} → ${t.toTeam} (${t.status}):</b> ${t.message}</div>`
+    ).join('');
+  }
+
+  document.getElementById('btnProposeTrade').onclick = async () => {
+    const res = await fetch(`/api/rooms/${code}/trade`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromTeam: myTeamCode,
+        toTeam: document.getElementById('partnerSelect').value,
+        offerPlayerIds: offerIds,
+        askPlayerIds: askIds,
+        cashLakhs: Number(document.getElementById('cashAdjust').value || 0)
+      })
+    });
+    const data = await res.json();
+    Core.toast(data.trade?.message || 'Trade sent');
+    if (data.trade?.status === 'ACCEPTED') { offerIds = []; askIds = []; }
+    state = data.state;
+    render();
+  };
+
+  document.getElementById('btnReadyAuction').onclick = async () => {
+    const res = await fetch(`/api/rooms/${code}/trade/ready`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamCode: myTeamCode, forceStart: true })
+    });
+    const next = await res.json();
+    if (next.phase === 'PLAY') location.href = `/room/${code}`;
+  };
+
+  (async () => {
+    seed = await Core.loadSeed();
+    const es = new EventSource(`/api/rooms/${code}/stream`);
+    es.addEventListener('state', ev => {
+      state = JSON.parse(ev.data);
+      render();
+    });
+    setInterval(() => {
+      if (state) {
+        state.serverNowMs += 1000;
+        const sec = Math.max(0, Math.ceil((state.phaseEndsAtMs - state.serverNowMs) / 1000));
+        const min = Math.floor(sec / 60);
+        const rem = String(sec % 60).padStart(2, '0');
+        document.getElementById('tradeClock').textContent = `${min}:${rem}`;
+      }
+    }, 1000);
+  })();
+</script>
+</body>
+</html>
+

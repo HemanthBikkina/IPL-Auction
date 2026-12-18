@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('IPL Season - GreatBidder')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: topbar('season', ${roomCode})}"></header>
+
+<main class="wrap pad" th:data-room="${roomCode}">
+  <div id="noSeasonBox" class="panel" style="display:none">
+    <h2>Finish or start an auction first</h2>
+    <p class="sub" style="margin-top:6px">Build your squad in the auction hall, then enter the 14-match IPL Season + Playoffs.</p>
+    <a class="btn big" href="/" style="margin-top:14px">Go to Home &rarr;</a>
+  </div>
+
+  <div id="seasonApp" style="display:none">
+    <div class="between">
+      <div>
+        <span class="badge" id="seasonPhaseBadge">IPL 2027 • LEAGUE</span>
+        <h1 style="margin-top:6px" id="seasonTitle">IPL 2027 Season</h1>
+        <p class="sub" id="seasonSub">14 league matches per team, then Top 4 Playoffs.</p>
+      </div>
+      <div class="row">
+        <select id="tacticSelect" aria-label="Match tactic">
+          <option value="BALANCED">Tactic: Balanced</option>
+          <option value="AGGRESSIVE">Tactic: Aggressive</option>
+          <option value="DEFENSIVE">Tactic: Anchor / Defensive</option>
+        </select>
+        <button class="btn line" id="btnEditXi" type="button">Playing XI</button>
+        <button class="btn" id="btnPlayRound" type="button">Play Round 1</button>
+        <button class="btn line" id="btnSimAll" type="button">Sim Season</button>
+        <button class="btn good" id="btnNextYear" type="button" style="display:none">Play Next Year &rarr;</button>
+      </div>
+    </div>
+
+    <section id="champBanner" class="panel" style="display:none;margin-top:16px;border:2px solid var(--go);text-align:center">
+      <div style="font-size:38px">🏆</div>
+      <h2 id="champTitle" style="color:var(--go)">CHAMPIONS</h2>
+      <p class="sub" id="champSub"></p>
+    </section>
+
+    <div class="hall-shell" style="margin-top:20px;grid-template-columns:1.2fr 1fr">
+      <section>
+        <h2 style="margin-bottom:10px">Points Table</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>L</th><th>Pts</th><th>NRR</th></tr></thead>
+            <tbody id="standingsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="tile-grid" style="margin-top:18px;grid-template-columns:1fr 1fr">
+          <div class="panel">
+            <h3>🧡 Orange Cap</h3>
+            <ol id="orangeList" style="margin-top:10px;display:grid;gap:6px;font-size:13px"></ol>
+          </div>
+          <div class="panel">
+            <h3>💜 Purple Cap</h3>
+            <ol id="purpleList" style="margin-top:10px;display:grid;gap:6px;font-size:13px"></ol>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 style="margin-bottom:10px">Fixtures &amp; Scorecards</h2>
+        <div id="fixturesList" style="display:grid;gap:10px;max-height:620px;overflow-y:auto"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<nav th:replace="~{fragments/layout :: bottomtabs('season', ${roomCode})}"></nav>
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script type="module">
+  import { Core } from '/js/core.js';
+
+  const main = document.querySelector('main');
+  const code = main.dataset.room || Core.getLastRoom();
+  let seed = null;
+  let season = null;
+  const session = code ? Core.getSession(code) : null;
+  const myTeamCode = session?.teamCode || 'CSK';
+
+  function render() {
+    if (!season || !seed) return;
+    document.getElementById('seasonApp').style.display = 'block';
+    document.getElementById('seasonPhaseBadge').textContent = `IPL ${season.year} • ${season.phase}`;
+    document.getElementById('seasonTitle').textContent = `IPL ${season.year} League`;
+
+    const isDone = season.phase === 'COMPLETE';
+    document.getElementById('btnPlayRound').style.display = isDone ? 'none' : 'inline-flex';
+    document.getElementById('btnSimAll').style.display = isDone ? 'none' : 'inline-flex';
+    document.getElementById('btnNextYear').style.display = isDone ? 'inline-flex' : 'none';
+    document.getElementById('btnPlayRound').textContent =
+      season.phase === 'PLAYOFFS' ? 'Play Next Playoff' : `Play Round ${season.currentRound}`;
+
+    const champBox = document.getElementById('champBanner');
+    if (season.champion) {
+      const ct = seed.teamMap[season.champion];
+      champBox.style.display = 'block';
+      document.getElementById('champTitle').textContent = `${ct?.name || season.champion} Win IPL ${season.year}!`;
+      document.getElementById('champSub').textContent = `Start IPL ${season.year + 1} with your squad or head back to play a new auction.`;
+    } else {
+      champBox.style.display = 'none';
+    }
+
+    document.getElementById('standingsBody').innerHTML = season.standings.map((s, idx) => {
+      const t = seed.teamMap[s.teamCode];
+      const isMe = s.teamCode === myTeamCode;
+      return `<tr class="${idx < 4 ? 'qual' : ''}" style="${isMe ? 'background:rgba(255,197,46,0.08)' : ''}">
+        <td class="num">${idx + 1}</td>
+        <td><b>${s.teamCode}</b> ${isMe ? '<span class="badge">YOU</span>' : ''}</td>
+        <td class="num">${s.played}</td>
+        <td class="num">${s.won}</td>
+        <td class="num">${s.lost}</td>
+        <td class="num"><b>${s.points}</b></td>
+        <td class="num">${s.nrr >= 0 ? '+' : ''}${s.nrr.toFixed(3)}</td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('orangeList').innerHTML = season.orangeCap.map((ps, i) => `
+      <li class="between"><span>${i + 1}. <b>${seed.playerMap[ps.playerId]?.n || ps.playerId}</b> (${ps.teamCode})</span><b class="num">${ps.runs} runs</b></li>
+    `).join('');
+
+    document.getElementById('purpleList').innerHTML = season.purpleCap.map((ps, i) => `
+      <li class="between"><span>${i + 1}. <b>${seed.playerMap[ps.playerId]?.n || ps.playerId}</b> (${ps.teamCode})</span><b class="num">${ps.wickets} wkts</b></li>
+    `).join('');
+
+    const showFixtures = [...season.fixtures].sort((a, b) => {
+      if (a.played !== b.played) return a.played ? -1 : 1;
+      return b.matchNo - a.matchNo;
+    });
+    document.getElementById('fixturesList').innerHTML = showFixtures.map(f => {
+      const involv = f.homeTeam === myTeamCode || f.awayTeam === myTeamCode;
+      return `<div class="panel" style="padding:14px;${involv ? 'border:1px solid var(--go)' : ''}">
+        <div class="between">
+          <span class="badge">${f.stage === 'LEAGUE' ? 'Round ' + f.round : f.stage}</span>
+          <span class="note">${f.venue}</span>
+        </div>
+        <div class="between" style="margin-top:8px">
+          <b>${f.homeTeam} vs ${f.awayTeam}</b>
+          ${f.played ? `<button class="btn sm line" data-match="${f.matchNo}">Scorecard</button>` : '<span class="note">Upcoming</span>'}
+        </div>
+        ${f.played ? `<div class="note" style="margin-top:6px;color:var(--good)"><b>${f.resultText}</b> • PoM: ${f.playerOfMatch}</div>` : ''}
+      </div>`;
+    }).join('');
+
+    document.querySelectorAll('[data-match]').forEach(btn => {
+      btn.onclick = () => showScorecard(Number(btn.dataset.match));
+    });
+  }
+
+  function showScorecard(matchNo) {
+    const f = season.fixtures.find(x => x.matchNo === matchNo);
+    if (!f || !f.firstInnings) return;
+    const dlg = document.getElementById('globalDialog');
+    dlg.className = 'wide';
+    const innHtml = (inn, title) => `
+      <div class="panel" style="background:var(--deep);margin-top:10px">
+        <div class="between"><h3>${title}: ${inn.battingTeam} ${inn.runs}/${inn.wickets} (${Math.floor(inn.balls/6)}.${inn.balls%6} ov)</h3>
+          <span class="note">Top: ${inn.topScorer} | ${inn.topBowler}</span></div>
+        <div style="max-height:170px;overflow-y:auto;margin-top:8px;font-size:12px;color:var(--soft)">
+          ${inn.overLogs.map(l => `<div>${l}</div>`).join('')}
+        </div>
+      </div>`;
+    dlg.innerHTML = `
+      <div class="between"><h2>Match #${f.matchNo}: ${f.homeTeam} vs ${f.awayTeam}</h2><button class="btn sm line" id="closeSc">Close</button></div>
+      <p class="good" style="margin-top:4px">${f.resultText} • Player of the Match: ${f.playerOfMatch}</p>
+      ${innHtml(f.firstInnings, '1st Innings')}
+      ${innHtml(f.secondInnings, '2nd Innings')}
+    `;
+    dlg.showModal();
+    dlg.querySelector('#closeSc').onclick = () => dlg.close();
+  }
+
+  document.getElementById('btnEditXi').onclick = () => {
+    const myTeam = season.teams.find(t => t.code === myTeamCode);
+    if (!myTeam) return;
+    const selected = new Set(myTeam.playingXi || []);
+    let impact = myTeam.impactPlayerId || '';
+    const dlg = document.getElementById('globalDialog');
+    dlg.className = 'wide';
+
+    function renderModal() {
+      let os = 0;
+      selected.forEach(id => { if (seed.playerMap[id]?.c !== 'IN') os++; });
+      dlg.innerHTML = `
+        <div class="between">
+          <div><h2>Pick Playing XI (${selected.size}/11)</h2><p class="note">Overseas in XI: ${os}/4</p></div>
+          <div class="row"><button class="btn sm" id="saveXiBtn">Save XI</button><button class="btn sm line" id="closeXiBtn">Cancel</button></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:12px">
+          ${myTeam.squad.map(se => {
+            const p = seed.playerMap[se.playerId];
+            const inXi = selected.has(se.playerId);
+            const isImp = impact === se.playerId;
+            return `<div class="panel" style="padding:10px;border:2px solid ${inXi ? 'var(--go)' : isImp ? '#a855f7' : 'transparent'}">
+              <div class="between"><b>${p.n}</b><span class="badge role">${p.r}</span></div>
+              <div class="note">${p.c} • Q${p.q}</div>
+              <div class="row" style="margin-top:8px">
+                <button type="button" class="btn sm ${inXi ? '' : 'line'}" data-xi="${p.id}">${inXi ? 'In XI' : 'Pick XI'}</button>
+                <button type="button" class="btn sm line" data-imp="${p.id}">${isImp ? 'Impact ★' : 'Impact'}</button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+
+      dlg.querySelector('#closeXiBtn').onclick = () => dlg.close();
+      dlg.querySelectorAll('[data-xi]').forEach(b => b.onclick = () => {
+        const id = b.dataset.xi;
+        if (selected.has(id)) selected.delete(id);
+        else {
+          if (selected.size >= 11) return Core.toast('Already 11 selected');
+          if (impact === id) impact = '';
+          selected.add(id);
+        }
+        renderModal();
+      });
+      dlg.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => {
+        const id = b.dataset.imp;
+        if (selected.has(id)) selected.delete(id);
+        impact = id;
+        renderModal();
+      });
+      dlg.querySelector('#saveXiBtn').onclick = async () => {
+        const res = await fetch(`/api/rooms/${code}/season/xi`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teamCode: myTeamCode, xi: [...selected], impactPlayerId: impact })
+        });
+        const data = await res.json();
+        if (!res.ok) return Core.toast(data.error || 'Invalid XI');
+        season = data;
+        dlg.close();
+        render();
+        Core.toast('Playing XI saved!');
+      };
+    }
+    renderModal();
+    dlg.showModal();
+  };
+
+  document.getElementById('btnPlayRound').onclick = async () => {
+    const tactic = document.getElementById('tacticSelect').value;
+    season = await (await fetch(`/api/rooms/${code}/season/play-round`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tactic })
+    })).json();
+    render();
+  };
+
+  document.getElementById('btnSimAll').onclick = async () => {
+    season = await (await fetch(`/api/rooms/${code}/season/sim-all`, { method: 'POST' })).json();
+    render();
+  };
+
+  document.getElementById('btnNextYear').onclick = async () => {
+    season = await (await fetch(`/api/rooms/${code}/season/next-year`, { method: 'POST' })).json();
+    render();
+  };
+
+  (async () => {
+    seed = await Core.loadSeed();
+    if (!code) {
+      document.getElementById('noSeasonBox').style.display = 'block';
+      return;
+    }
+    const res = await fetch(`/api/rooms/${code}/season`);
+    if (!res.ok) {
+      document.getElementById('noSeasonBox').style.display = 'block';
+      return;
+    }
+    season = await res.json();
+    render();
+  })();
+</script>
+</body>
+</html>
+
