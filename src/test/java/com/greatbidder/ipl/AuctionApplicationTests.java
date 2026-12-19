@@ -83,14 +83,17 @@ class AuctionApplicationTests {
 
     @Test
     void showcaseRoomPnbseAndThymeleafPagesRender() throws Exception {
-        RoomState pnbse = roomManager.getRoom("PNBSE");
-        assertNotNull(pnbse);
+        assertNotNull(roomManager.getRoom("WELCOME"));
+        assertNotNull(roomManager.getRoom("PNBSE"));
         mockMvc.perform(get("/")).andExpect(status().isOk());
+        mockMvc.perform(get("/join/WELCOME")).andExpect(status().isOk());
         mockMvc.perform(get("/join/PNBSE")).andExpect(status().isOk());
         mockMvc.perform(get("/friends")).andExpect(status().isOk());
         mockMvc.perform(get("/teams")).andExpect(status().isOk());
         mockMvc.perform(get("/players")).andExpect(status().isOk());
         mockMvc.perform(get("/how-to-play")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/rooms/WELCOME/state")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/rooms/WELCOME/invite")).andExpect(status().isOk());
         mockMvc.perform(get("/api/rooms/PNBSE/state")).andExpect(status().isOk());
         mockMvc.perform(get("/api/health")).andExpect(status().isOk());
     }

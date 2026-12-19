@@ -6,13 +6,16 @@
 
 <main class="wrap pad">
   <h1>Play with friends</h1>
-  <p class="sub" style="margin-top:6px">Open a live auction room, share its 5-letter invite link (e.g. <code>/#join/PNBSE</code>), and bid head-to-head. AI bots run any unclaimed teams.</p>
+  <p class="sub" style="margin-top:6px">Open a live auction room, share its invite link (e.g. <code>/#join/WELCOME</code> or <code>/#join welcome</code>), and bid head-to-head. AI bots run any unclaimed teams.</p>
 
   <div id="lobbyEntry" class="tile-grid" style="margin-top:20px">
     <section class="panel">
       <h2>Create a new room</h2>
       <div style="display:grid;gap:12px;margin-top:14px">
-        <label>Your Name<br><input id="hostName" type="text" placeholder="e.g. Hemanth" style="width:100%;margin-top:4px"></label>
+        <div class="row">
+          <label style="flex:1">Your Name<br><input id="hostName" type="text" placeholder="e.g. Hemanth" style="width:100%;margin-top:4px"></label>
+          <label style="flex:1">Custom Room Code (optional)<br><input id="hostCustomCode" type="text" maxlength="16" placeholder="Auto or e.g. IPL27" style="width:100%;margin-top:4px;text-transform:uppercase"></label>
+        </div>
         <div class="row">
           <label style="flex:1">Your Team<br>
             <select id="hostTeam" style="width:100%;margin-top:4px">
@@ -60,9 +63,9 @@
       <div style="display:grid;gap:12px;margin-top:14px">
         <label>Your Name<br><input id="joinName" type="text" placeholder="e.g. Virat" style="width:100%;margin-top:4px"></label>
         <div class="row">
-          <label style="flex:1">5-Letter Code<br>
-            <input id="joinCodeInput" type="text" maxlength="6" th:value="${joinCode != null ? joinCode : (roomCode != null ? roomCode : '')}"
-                   placeholder="PNBSE" style="width:100%;margin-top:4px;text-transform:uppercase;font-weight:800;letter-spacing:0.15em">
+          <label style="flex:1">Room Code<br>
+            <input id="joinCodeInput" type="text" maxlength="16" th:value="${joinCode != null ? joinCode : (roomCode != null ? roomCode : '')}"
+                   placeholder="WELCOME" style="width:100%;margin-top:4px;text-transform:uppercase;font-weight:800;letter-spacing:0.12em">
           </label>
           <label style="flex:1">Preferred Team<br>
             <select id="joinTeam" style="width:100%;margin-top:4px">
@@ -72,8 +75,8 @@
         </div>
         <button class="btn big line" id="btnJoinRoom" type="button">Join Room</button>
         <div class="panel" style="background:var(--deep);padding:14px;box-shadow:var(--in)">
-          <div class="note"><b>Try Showcase Room:</b> Code <code>PNBSE</code> is pre-seeded and ready!</div>
-          <button class="btn sm" id="btnQuickPnbse" type="button" style="margin-top:8px">Load Room PNBSE</button>
+          <div class="note"><b>Try Welcome Room:</b> Share or open <code>/#join/WELCOME</code> (or <code>#join welcome</code>)!</div>
+          <button class="btn sm" id="btnQuickWelcome" type="button" style="margin-top:8px">Load Room WELCOME</button>
         </div>
       </div>
     </section>
@@ -195,7 +198,8 @@
         bidTimerSec: Number(document.getElementById('hostTimer').value),
         difficulty: document.getElementById('hostDiff').value,
         tradeEnabled: document.getElementById('hostTrade').checked,
-        aiBotsEnabled: document.getElementById('hostAiBots').checked
+        aiBotsEnabled: document.getElementById('hostAiBots').checked,
+        customCode: document.getElementById('hostCustomCode').value.trim() || null
       })
     });
     const data = await res.json();
@@ -227,7 +231,7 @@
   }
 
   document.getElementById('btnJoinRoom').onclick = () => joinByCode(document.getElementById('joinCodeInput').value);
-  document.getElementById('btnQuickPnbse').onclick = () => joinByCode('PNBSE');
+  document.getElementById('btnQuickWelcome').onclick = () => joinByCode('WELCOME');
 
   document.getElementById('btnCopyLink').onclick = () => {
     const url = `${location.origin}/#join/${activeCode}`;

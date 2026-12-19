@@ -106,12 +106,10 @@ export const Core = (() => {
   }
 
   function handleHashRoutes() {
-    const h = location.hash || '';
-    if (h.startsWith('#join/')) {
-      const code = h.slice(6).trim().toUpperCase();
-      if (code) {
-        location.href = `/join/${encodeURIComponent(code)}`;
-      }
+    const h = decodeURIComponent(location.hash || '');
+    const m = h.match(/^#join(?:\/|\s+)(.+)$/i);
+    if (m && m[1].trim()) {
+      location.href = `/join/${encodeURIComponent(m[1].trim().toUpperCase())}`;
     }
   }
 

@@ -11,8 +11,11 @@
       if (JSON.parse(localStorage.getItem('gb:settings') || '{}').light) {
         document.documentElement.dataset.theme = 'light';
       }
-      if (location.hash && location.hash.startsWith('#join/')) {
-        location.replace('/join/' + encodeURIComponent(location.hash.slice(6).trim().toUpperCase()));
+      if (location.hash) {
+        var m = decodeURIComponent(location.hash).match(/^#join(?:\/|\s+)(.+)$/i);
+        if (m && m[1].trim()) {
+          location.replace('/join/' + encodeURIComponent(m[1].trim().toUpperCase()));
+        }
       }
     } catch {}
   </script>
@@ -65,7 +68,7 @@
       <p style="margin-top:8px;display:flex;gap:16px">
         <a href="/how-to-play">How to play</a>
         <a href="/friends">Multiplayer Rooms</a>
-        <a href="/join/PNBSE">Join Showcase Room (PNBSE)</a>
+        <a href="/join/WELCOME">Join Welcome Room</a>
       </p>
     </div>
   </footer>

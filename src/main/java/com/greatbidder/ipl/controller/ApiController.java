@@ -76,11 +76,13 @@ public class ApiController {
         boolean trade = body.get("tradeEnabled") == null || Boolean.TRUE.equals(body.get("tradeEnabled"));
         boolean aiBots = body.get("aiBotsEnabled") == null || Boolean.TRUE.equals(body.get("aiBotsEnabled"));
         int purse = toInt(body.get("megaPurseLakhs"), 15000);
+        String customCode = body.get("customCode") != null ? String.valueOf(body.get("customCode")) : null;
 
-        RoomState room = roomManager.createFriendsRoom(name, team, mode, diff, timer, trade, purse, aiBots);
+        RoomState room = roomManager.createFriendsRoom(name, team, mode, diff, timer, trade, purse, aiBots, customCode);
         Participant host = room.getParticipants().values().iterator().next();
         return Map.of(
                 "code", room.getCode(),
+                "inviteLink", "/#join/" + room.getCode(),
                 "participantId", host.getId(),
                 "teamCode", host.getTeamCode(),
                 "state", roomManager.buildRoomSnapshot(room)
@@ -134,6 +136,25 @@ public class ApiController {
         if (room == null) return ResponseEntity.notFound().build();
         synchronized (room) {
             return ResponseEntity.ok(roomManager.buildRoomSnapshot(room));
+        }
+    }
+
+    @GetMapping("/rooms/{code}/invite")
+    public ResponseEntity<?> getRoomInvite(@PathVariable String code) {
+        RoomState room = roomManager.getRoom(code);
+        if (room == null) return ResponseEntity.notFound().build();
+        synchronized (room) {
+            long openTeams = room.getTeams().values().stream()
+                    .filter(t -> !t.isHuman() || "bot-host".equals(t.getHumanParticipantId()))
+                    .count();
+            return ResponseEntity.ok(Map.of(
+                    "code", room.getCode(),
+                    "hashInvite", "/#join/" + room.getCode(),
+                    "pathInvite", "/join/" + room.getCode(),
+                    "mode", room.getMode().name(),
+                    "phase", room.getPhase().name(),
+                    "openTeams", openTeams
+            ));
         }
     }
 

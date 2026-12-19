@@ -38,9 +38,14 @@ public class RoomManager {
 
     @PostConstruct
     public void seedShowcaseRoom() {
-        // Pre-seed PNBSE showcase friends room so visiting /#join/PNBSE works immediately
+        // Pre-seed WELCOME and PNBSE showcase rooms so /#join/WELCOME, #join welcome, and /#join/PNBSE work immediately
+        seedOpenRoom("WELCOME");
+        seedOpenRoom("PNBSE");
+    }
+
+    private void seedOpenRoom(String code) {
         RoomState room = new RoomState();
-        room.setCode("PNBSE");
+        room.setCode(code);
         room.setSolo(false);
         room.setMode(AuctionMode.MINI);
         room.setDifficulty(Difficulty.NORMAL);
@@ -49,7 +54,7 @@ public class RoomManager {
         host.setConnected(false);
         room.getParticipants().put(host.getId(), host);
         room.getTeams().get("CSK").setHumanParticipantId(host.getId());
-        room.addEvent("PHASE", null, null, 0, "Room PNBSE is open! Pick any team to join.");
+        room.addEvent("PHASE", null, null, 0, "Room " + code + " is open! Pick any team to join.");
         rooms.put(room.getCode(), room);
     }
 
@@ -89,7 +94,15 @@ public class RoomManager {
 
     public RoomState createFriendsRoom(String playerName, String teamCode, AuctionMode mode,
                                        Difficulty difficulty, int bidTimerSec, boolean tradeEnabled, int megaPurseLakhs, boolean aiBotsEnabled) {
-        String code = generateCode();
+        return createFriendsRoom(playerName, teamCode, mode, difficulty, bidTimerSec, tradeEnabled, megaPurseLakhs, aiBotsEnabled, null);
+    }
+
+    public RoomState createFriendsRoom(String playerName, String teamCode, AuctionMode mode,
+                                       Difficulty difficulty, int bidTimerSec, boolean tradeEnabled, int megaPurseLakhs, boolean aiBotsEnabled, String customCode) {
+        String code = sanitizeCustomCode(customCode);
+        if (code == null || rooms.containsKey(code)) {
+            code = generateCode();
+        }
         RoomState room = new RoomState();
         room.setCode(code);
         room.setSolo(false);
@@ -652,7 +665,7 @@ public class RoomManager {
             }
         }
         long cutoff = System.currentTimeMillis() - 6 * 3600_000L;
-        rooms.entrySet().removeIf(e -> !"PNBSE".equals(e.getKey())
+        rooms.entrySet().removeIf(e -> !"PNBSE".equals(e.getKey()) && !"WELCOME".equals(e.getKey())
                 && e.getValue().getCreatedAtMs() < cutoff
                 && (emitters.get(e.getKey()) == null || emitters.get(e.getKey()).isEmpty()));
     }
@@ -697,6 +710,13 @@ public class RoomManager {
             if (!rooms.containsKey(code)) return code;
         }
         return "IPL" + (10 + random.nextInt(89));
+    }
+
+    private String sanitizeCustomCode(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String clean = raw.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_-]", "");
+        if (clean.length() < 3) return null;
+        return clean.length() > 16 ? clean.substring(0, 16) : clean;
     }
 
     private String sanitizeName(String name) {
